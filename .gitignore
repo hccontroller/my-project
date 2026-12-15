@@ -1,0 +1,7 @@
+# WorkBuddy 工作数据（不应提交到仓库）
+.workbuddy/
+
+# 系统/编辑器临时文件
+Thumbs.db
+.DS_Store
+*.tmp
