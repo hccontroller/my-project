@@ -1,11 +1,11 @@
-# oa-project
+# mqtt-project
 
 本目录迁移自 MQTT 设备监控工具项目，包含桌面端与网页端两部分源码。
 
 ## 目录结构
 
 ```text
-oa-project/
+mqtt-project/
 ├── MQTTStudio/    # PySide6 桌面 MQTT 工具
 └── MQTTWeb/       # Node.js + SSE 网页看板
 ```
