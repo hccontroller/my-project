@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>设备状态看板 · MQTT Monitor</title>
+<script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
+<style>
+  :root{
+    --bg:#f4f6fb; --panel:#ffffff; --ink:#1f2937; --muted:#6b7280; --line:#e5e7eb;
+    --brand:#2563eb; --brand-soft:#eff6ff; --ok:#16a34a; --ok-soft:#dcfce7;
+    --warn:#f59e0b; --warn-soft:#fef3c7; --bad:#dc2626; --bad-soft:#fee2e2;
+    --hi:#fff3cd; --shadow:0 1px 3px rgba(16,24,40,.06),0 1px 2px rgba(16,24,40,.04);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0;height:100%}
+  body{background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;font-size:14px;line-height:1.5}
+  button,input,select{font-family:inherit}
+  .app{display:flex;flex-direction:column;min-height:100vh}
+
+  /* 顶栏 */
+  header{background:linear-gradient(135deg,#1e3a8a,#2563eb);color:#fff;padding:14px 20px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;box-shadow:var(--shadow)}
+  header .logo{font-size:20px;font-weight:700;letter-spacing:.5px;display:flex;align-items:center;gap:9px}
+  header .logo .dot{width:10px;height:10px;border-radius:50%;background:#60a5fa;box-shadow:0 0 0 4px rgba(96,165,250,.25)}
+  header .sub{opacity:.8;font-size:12px}
+  .spacer{flex:1}
+  .conn-pill{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.14);padding:7px 13px;border-radius:999px;font-size:13px}
+  .conn-pill .led{width:9px;height:9px;border-radius:50%;background:#9ca3af}
+  .conn-pill.on .led{background:#4ade80;box-shadow:0 0 0 4px rgba(74,222,128,.25)}
+  .conn-pill.connecting .led{background:#fbbf24;animation:pulse 1s infinite}
+  .conn-pill.off .led{background:#9ca3af}
+  @keyframes pulse{50%{opacity:.35}}
+
+  /* 连接条 */
+  .connectbar{background:var(--panel);border-bottom:1px solid var(--line);padding:11px 20px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .connectbar label{font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:3px}
+  .connectbar input,.connectbar select{padding:7px 10px;border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--ink);min-width:0}
+  .connectbar input.host{width:210px}
+  .connectbar input.topic{width:180px}
+  .connectbar select.port{width:90px}
+  .btn{border:0;border-radius:7px;padding:8px 15px;cursor:pointer;font-weight:600;font-size:13px;transition:.15s;white-space:nowrap}
+  .btn:hover{filter:brightness(.96)}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .btn-primary{background:var(--brand);color:#fff}
+  .btn-ghost{background:#eef2f7;color:#334155}
+  .btn-danger{background:#dc2626;color:#fff}
+  .hint{color:#9ca3af;font-size:12px}
+
+  /* 主体 */
+  .main{flex:1;padding:18px 20px 30px;max-width:1500px;width:100%;margin:0 auto}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:18px}
+  .stat{background:#fff;border:1px solid var(--var-line,var(--line,#e5e7eb));border-radius:12px;padding:14px 16px;box-shadow:0 1px 2px rgba(0,0,0,.03)}
+  .stat .label{font-size:12px;color:#6b7280}
+  .stat .value{font-size:26px;font-weight:700;margin-top:4px;line-height:1.1}
+  .stat .value.ok{color:var(--ok)} .stat .value.blue{color:var(--brand)} .stat .value.warn{color:var(--warn,#f59e0b)}
+
+  .toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+  .toolbar input{padding:8px 11px;border:1px solid var(--line);border-radius:7px;width:260px}
+  .msg-filter{padding:7px 10px;border:1px solid var(--line);border-radius:7px;width:280px;background:#fff;color:var(--ink)}
+  .btn-sm{padding:6px 10px;font-size:12px}
+  .tabs{display:flex;gap:4px;background:#e8ebf0;padding:3px;border-radius:9px}
+  .tabs button{border:0;background:transparent;padding:7px 15px;border-radius:7px;cursor:pointer;font-size:13px;color:#475569}
+  .tabs button.active{background:#fff;color:var(--brand);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+
+  .panel{display:none} .panel.active{display:block}
+  .card{background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);overflow:hidden}
+  .card-head{padding:12px 16px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+  .card-head h2{margin:0;font-size:15px;font-weight:700}
+
+  /* 设备网格 */
+  .devices{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+  .device{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px;box-shadow:var(--shadow);position:relative;transition:.15s}
+  .device:hover{transform:translateY(-2px);box-shadow:0 8px 20px rgba(16,24,40,.09)}
+  .device .top{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+  .device .status{width:11px;height:11px;border-radius:50%;flex:none}
+  .device .status.online{background:var(--ok);box-shadow:0 0 0 4px var(--ok-soft)}
+  .device .status.offline{background:#cbd5e1}
+  .device .sn{font-weight:700;font-size:16px;word-break:break-all}
+  .device .badge{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--brand-soft);color:var(--brand);flex:none}
+  .device .badge.off{background:#f1f5f9;color:#94a3b8}
+  .device .rows{display:flex;flex-direction:column;gap:6px;font-size:13px}
+  .device .row{display:flex;gap:8px}
+  .device .row .k{color:var(--muted);width:58px;flex:none}
+  .device .row .v{word-break:break-all;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12.5px}
+  .device .last{border-top:1px dashed var(--line);margin-top:11px;padding-top:10px;font-size:12px;color:var(--muted);display:flex;justify-content:space-between}
+  .device .last b{color:var(--ink);font-weight:600}
+  .empty{text-align:center;color:var(--muted);padding:60px 20px}
+  .empty .big{font-size:40px;opacity:.35;margin-bottom:8px}
+
+  /* 表格 */
+  .table-wrap{overflow:auto;max-height:560px}
+  table{border-collapse:collapse;width:100%;font-size:13px}
+  th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+  th{background:#f8fafc;color:#475569;font-weight:600;position:sticky;top:0;z-index:1;font-size:12px}
+  tbody tr:hover{background:#f8fafc}
+  tbody tr.hit{background:#fff3cd!important;font-weight:600}
+  td.mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px}
+  .dir-in{color:var(--ok);font-weight:600} .dir-out{color:var(--brand);font-weight:600}
+  .topic-cell{max-width:180px;overflow:hidden;text-overflow:ellipsis}
+  .payload-cell{max-width:520px;overflow:hidden;text-overflow:ellipsis}
+  .tag{font-size:11px;padding:1px 7px;border-radius:5px;background:#f1f5f9;color:#475569}
+  .tag.warn{background:var(--warn-soft);color:#b45309}
+  .tag.ok{background:var(--ok-soft);color:#15803d}
+
+  /* 日志 */
+  .logs{background:#0f172a;color:#cbd5e1;border-radius:9px;padding:14px;font-family:ui-monospace,Consolas,monospace;font-size:12px;line-height:1.7;max-height:420px;overflow:auto;white-space:pre-wrap;word-break:break-all}
+
+  .toast{position:fixed;right:20px;bottom:20px;background:#1f2937;color:#fff;padding:12px 18px;border-radius:9px;box-shadow:0 8px 24px rgba(0,0,0,.2);opacity:0;transform:translateY(10px);transition:.25s;pointer-events:none;z-index:50;max-width:340px}
+  .toast.show{opacity:1;transform:translateY(0)}
+  .toast.ok{background:#15803d} .toast.err{background:#b91c1c}
+  @media(max-width:640px){
+    header{padding:12px} .main{padding:14px 12px 24px}
+    .connectbar{padding:10px 12px} .connectbar input.host{width:150px} .connectbar input.topic{width:130px}
+    .device .sn{font-size:14px}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="logo"><span class="dot"></span>设备状态看板</div>
+    <div class="sub">MQTT Monitor</div>
+    <div class="spacer"></div>
+    <div class="conn-pill off" id="connPill"><span class="led"></span><span id="connText">未连接</span></div>
+  </header>
+
+  <div class="connectbar">
+    <label>订阅主题<input class="topic" id="topic" value="/hcdevu" placeholder="如 /hcdevu"></label>
+    <button class="btn btn-primary" id="connectBtn">重新连接</button>
+    <button class="btn btn-ghost" id="clearBtn">清空数据</button>
+    <span class="hint" id="hintText">服务端持续订阅 MQTT；关闭网页期间的消息也会保留在服务端内存中</span>
+  </div>
+
+  <div class="main">
+    <div class="stats">
+      <div class="stat"><div class="label">设备总数</div><div class="value blue" id="statDevices">0</div></div>
+      <div class="stat"><div class="label">在线设备</div><div class="value ok" id="statOnline">0</div></div>
+      <div class="stat"><div class="label">消息总数</div><div class="value" id="statMsgs">0</div></div>
+      <div class="stat"><div class="label">今日消息</div><div class="value" id="statToday">0</div></div>
+      <div class="stat"><div class="label">序列号记录</div><div class="value warn" id="statSerials">0</div></div>
+    </div>
+
+    <div class="toolbar">
+      <div class="tabs">
+        <button class="active" data-tab="devices">设备看板</button>
+        <button data-tab="messages">消息记录</button>
+        <button data-tab="serials">序列号库</button>
+        <button data-tab="logs">运行日志</button>
+      </div>
+      <div class="spacer"></div>
+      <input id="query" placeholder="输入关键字高亮...">
+      <button class="btn btn-ghost" id="exportBtn">导出CSV</button>
+    </div>
+
+    <div class="panel active" id="panel-devices">
+      <div class="devices" id="deviceGrid"></div>
+      <div class="empty" id="deviceEmpty" style="display:none"><div class="big">📡</div><div>还没有收到设备数据</div><div style="margin-top:6px;font-size:12px">连接后设备上报带 SN/IMEI/ICCID 的报文会自动出现在这里</div></div>
+    </div>
+
+    <div class="panel" id="panel-messages">
+      <div class="card">
+        <div class="card-head">
+          <h2>实时消息</h2>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <input class="msg-filter" id="msgFilter" placeholder="输入 SN / IMEI / ICCID 过滤，只显示匹配记录">
+            <button class="btn btn-ghost btn-sm" id="clearMsgFilter">清除过滤</button>
+            <button class="btn btn-ghost btn-sm" id="clearMsgRecords">清空消息记录</button>
+            <span class="hint" id="msgCount">共 0 条</span>
+          </div>
+        </div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>时间</th><th>方向</th><th>主题</th><th>内容</th><th>字节</th></tr></thead>
+          <tbody id="msgBody"></tbody>
+        </table></div>
+      </div>
+    </div>
+
+    <div class="panel" id="panel-serials">
+      <div class="card">
+        <div class="card-head"><h2>序列号库</h2><span class="hint">自动从报文中识别 SN / IMEI / ICCID 并去重保存</span></div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>SN</th><th>IMEI</th><th>ICCID</th><th>来源主题</th><th>首次时间</th><th>最近时间</th><th>命中</th></tr></thead>
+          <tbody id="serialBody"></tbody>
+        </table></div>
+      </div>
+    </div>
+
+    <div class="panel" id="panel-logs">
+      <div class="card"><div class="card-head"><h2>运行日志</h2></div><div style="padding:12px"><div class="logs" id="logBox">就绪。等待连接...</div></div></div>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+// ============ 状态 ============
+const LS = {messages:'mqttweb_messages', serials:'mqttweb_serials', config:'mqttweb_config'};
+let eventSource = null, connected = false, brokerConnected = false, lastStatusError = '';
+let seenIds = new Set();
+let messages = load(LS.messages, []).filter(m => {
+  if (m && m.id) { if (seenIds.has(m.id)) return false; seenIds.add(m.id); }
+  return true;
+});
+let serials = load(LS.serials, []);
+let logs = [];
+const MAX_MESSAGES = 1000;
+const ONLINE_MS = 10 * 60 * 1000; // 10分钟内有上报视为在线
+
+function load(key, fallback){ try{ const v=localStorage.getItem(key); return v?JSON.parse(v):fallback; }catch(e){ return fallback; } }
+function save(key, val){ try{ localStorage.setItem(key, JSON.stringify(val)); }catch(e){ toast('本地存储空间不足','err'); } }
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s??'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function now(){ const d=new Date(); return d.toLocaleTimeString('zh-CN',{hour12:false})+'.'+String(d.getMilliseconds()).padStart(3,'0'); }
+function stamp(){ return new Date().toLocaleString('zh-CN',{hour12:false}); }
+function toast(msg, type=''){ const t=$('toast'); t.textContent=msg; t.className='toast show '+type; setTimeout(()=>t.className='toast', 3200); }
+function log(msg){ logs.push('['+stamp()+'] '+msg); if(logs.length>500) logs.shift(); $('logBox').textContent=logs.join('\n'); $('logBox').scrollTop=$('logBox').scrollHeight; }
+
+// ============ 序列号解析（与桌面版一致）============
+const SN_KEYS = ['SN','SERIAL','SERIALNO','SERIALNUMBER','SNCODE','SNNO','SNID','DEVICESN','PRODUCTSN','MODULESN','BARCODE','BARCODEID'];
+function normKey(k){ return String(k).toUpperCase().replace(/[^A-Z0-9]/g,''); }
+function isSnKey(k){ if(/SENSOR|CONSIGN|DESIGN/.test(k)) return false; if(SN_KEYS.includes(k)) return true; return (k.endsWith('SN')&&k.length<=16)||(k.startsWith('SN')&&k.length<=12); }
+function isImeiKey(k){ return k.includes('IMEI'); }
+function isIccidKey(k){ return k.includes('ICCID')||['SIMNO','SIMCARDNO','SIMCARD'].includes(k); }
+function cleanVal(v){ if(v==null||typeof v==='boolean') return ''; let t=String(v).trim().replace(/^["']|["']$/g,''); if(!t||/^(null|none|undefined|unknown)$/i.test(t)) return ''; return t.slice(0,128); }
+function fill(res,f,v){ const t=cleanVal(v); if(t&&!res[f]){ res[f]=t; return true; } return false; }
+const SEP='[:=：#]';
+const PATTERNS = {
+  SN: new RegExp('(?:\\bSN\\b|\\bSERIAL(?:NO|NUMBER)?\\b|\\bSNCODE\\b)\\s*'+SEP+'?\\s*["\']?([A-Za-z0-9][A-Za-z0-9._-]{0,63})','i'),
+  IMEI: new RegExp('\\bIMEI\\b\\s*'+SEP+'?\\s*["\']?([0-9]{8,20})','i'),
+  ICCID: new RegExp('\\bICCID\\b\\s*'+SEP+'?\\s*["\']?([A-Za-z0-9]{10,25})','i')
+};
+function fromText(text, res){
+  for(const f of ['SN','IMEI','ICCID']){ if(res[f]) continue; const m=String(text).match(PATTERNS[f]); if(m) res[f]=m[1]; }
+  if(!Object.values(res).every(Boolean)){
+    const loose=new RegExp('(?:SN|SERIAL(?:NO|NUMBER)?|IMEI|ICCID)\\s*'+SEP+'?\\s*["\']?([A-Za-z0-9][A-Za-z0-9._-]{5,})','ig');
+    let m; while((m=loose.exec(text))){
+      const pre=text.slice(Math.max(0,m.index-12),m.index).toUpperCase();
+      if(pre.includes('ICCID')) fill(res,'ICCID',m[1]);
+      else if(pre.includes('IMEI')) fill(res,'IMEI',m[1]);
+      else if(pre.includes('SN')||pre.includes('SERIAL')) fill(res,'SN',m[1]);
+      if(Object.values(res).every(Boolean)) break;
+    }
+  }
+}
+function fromObject(val, res){
+  if(Array.isArray(val)){ val.forEach(v=>fromObject(v,res)); return; }
+  if(val && typeof val==='object'){
+    for(const [k,item] of Object.entries(val)){
+      const n=normKey(k);
+      if(isSnKey(n)) fill(res,'SN',item);
+      if(isIccidKey(n)) fill(res,'ICCID',item);
+      if(isImeiKey(n)) fill(res,'IMEI',item);
+      if(item&&typeof item==='object') fromObject(item,res);
+      else if(typeof item==='string') fromText(item,res);
+    }
+  } else if(typeof val==='string') fromText(val,res);
+}
+function extractSerials(content){
+  const res={SN:'',IMEI:'',ICCID:''};
+  if(!content) return res;
+  let parsed=null; try{ parsed=JSON.parse(content); }catch(e){}
+  if(parsed&&typeof parsed==='object') fromObject(parsed,res);
+  else fromText(content,res);
+  if(!Object.values(res).every(Boolean)){
+    if(!res.IMEI){ const m=content.match(/(?<!\d)(86\d{13})(?!\d)/); if(m) res.IMEI=m[1]; }
+    if(!res.ICCID){ const m=content.match(/(?<!\d)(89[A-Za-z0-9]{17,18})(?!\d)/); if(m) res.ICCID=m[1]; }
+  }
+  return res;
+}
+
+// ============ 业务逻辑 ============
+function captureSerials(topic, text, time, ts){
+  const found = extractSerials(text);
+  if(!Object.values(found).some(Boolean)) return null;
+  // 按任一非空字段匹配已有记录
+  let row = serials.find(s => Object.keys(found).some(f => found[f] && s[f] && s[f]===found[f]));
+  if(row){
+    for(const f of ['SN','IMEI','ICCID']) if(found[f] && !row[f]) row[f]=found[f];
+    row.hit=(row.hit||1)+1; row.last=time; row.ts=ts || Date.now(); row.topic=topic;
+    save(LS.serials, serials);
+    return {action:'updated', row};
+  }
+  row={SN:found.SN,IMEI:found.IMEI,ICCID:found.ICCID,topic,first:time,last:time,ts:ts || Date.now(),hit:1};
+  serials.push(row); save(LS.serials, serials);
+  return {action:'added', row};
+}
+
+function onMessage(topic, text, qos, retain, meta){
+  meta = meta || {};
+  const id = meta.id || (Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10));
+  if (meta.id && seenIds.has(id)) return;
+  seenIds.add(id);
+  const msg={
+    id,
+    time: meta.time || now(),
+    ts: meta.ts || Date.now(),
+    topic,
+    text,
+    qos: typeof qos === 'number' ? qos : 0,
+    retain: !!retain,
+    size: typeof meta.size === 'number' ? meta.size : new Blob([text]).size
+  };
+  messages.push(msg);
+  if(messages.length>MAX_MESSAGES) messages.shift();
+  save(LS.messages, messages);
+
+  const cap=captureSerials(topic, text, msg.time, msg.ts);
+  if(cap){
+    const p=Object.entries(cap.row).filter(([k])=>['SN','IMEI','ICCID'].includes(k)&&cap.row[k]).map(([k,v])=>k+'='+v).join(', ');
+    log('序列号'+(cap.action==='added'?'新增':'更新')+'：'+p+'（主题 '+topic+'）');
+    if(cap.action==='added') toast('新设备已录入：'+p,'ok');
+  }
+  renderAll();
+}
+
+function setConn(state, text){
+  const pill=$('connPill');
+  pill.className='conn-pill '+state;
+  $('connText').textContent=text;
+}
+
+async function applyTopic(){
+  const topic=$('topic').value.trim() || '/hcdevu';
+  const res=await fetch('/api/subscribe',{
+    method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({topic})
+  });
+  const data=await res.json();
+  if(!data.ok) throw new Error(data.error || '订阅失败');
+  log('服务端订阅主题：'+topic);
+  return data.status;
+}
+
+function connect(){
+  if(eventSource){ try{ eventSource.close(); }catch(e){} eventSource=null; }
+  connected=false;
+  setConn('connecting','连接中继...');
+  $('connectBtn').disabled=true;
+  log('连接服务端中继 /api/events ...');
+  try{
+    eventSource=new EventSource('/api/events');
+  }catch(e){
+    setConn('off','连接失败'); $('connectBtn').disabled=false;
+    log('连接中继异常：'+e.message); toast('连接中继异常','err'); return;
+  }
+
+  eventSource.onopen=async()=>{
+    connected=true;
+    setConn('connecting','等待设备服务');
+    $('connectBtn').disabled=false;
+    $('connectBtn').textContent='重新连接';
+    log('已连接服务端中继');
+    try{ await applyTopic(); }catch(e){ log('设置订阅主题失败：'+e.message); toast('订阅主题设置失败','err'); }
+    toast('已连接服务端中继','ok');
+  };
+
+  eventSource.addEventListener('status', e=>{
+    try{
+      const s=JSON.parse(e.data);
+      brokerConnected=!!s.brokerConnected;
+      if(s.topic) $('topic').value=s.topic;
+      setConn(brokerConnected?'on':'connecting', brokerConnected?'设备服务已连接':'设备服务连接中');
+      if(s.lastError && s.lastError!==lastStatusError) log('MQTT 状态：'+s.lastError);
+      lastStatusError=s.lastError||'';
+      $('hintText').textContent='服务端已接收 '+s.received+' 条，保留 '+s.retained+' 条；关闭网页也继续采集';
+    }catch(err){}
+  });
+
+  eventSource.addEventListener('message', e=>{
+    try{
+      const m=JSON.parse(e.data);
+      onMessage(m.topic, m.text, m.qos, m.retain, m);
+    }catch(err){ log('消息解析失败：'+err.message); }
+  });
+
+  eventSource.onerror=()=>{
+    connected=false;
+    setConn('off','中继断开');
+    $('connectBtn').disabled=false;
+    log('中继连接断开，浏览器会自动重连...');
+  };
+}
+
+// ============ 渲染 ============
+function deviceMap(){
+  const map=new Map();
+  for(const s of serials){
+    const key=s.IMEI || s.SN || s.ICCID || ('row'+serials.indexOf(s));
+    if(!map.has(key)) map.set(key,[]);
+    map.get(key).push(s);
+  }
+  return map;
+}
+function isOnline(s){
+  return !!s.ts && Date.now()-s.ts < ONLINE_MS;
+}
+function renderStats(){
+  $('statDevices').textContent=serials.length;
+  const online=serials.filter(isOnline).length;
+  $('statOnline').textContent=online;
+  $('statMsgs').textContent=messages.length;
+  const today=new Date().toDateString().slice(4,10)+' ';
+  $('statToday').textContent=messages.filter(m=>m.time && m.ts && new Date(m.ts).toDateString()===new Date().toDateString()).length;
+  $('statSerials').textContent=serials.length;
+}
+function renderDevices(){
+  const grid=$('deviceGrid'); grid.innerHTML='';
+  $('deviceEmpty').style.display=serials.length?'none':'block';
+  for(const s of serials){
+    const online=isOnline(s);
+    const lastMsg=[...messages].reverse().find(m=>Object.values(s).some(v=>v && m.text.includes(v)));
+    const el=document.createElement('div'); el.className='device';
+    el.innerHTML=
+      '<div class="top"><span class="status '+(online?'online':'offline')+'"></span>'+
+      '<span class="sn">'+esc(s.SN||s.IMEI||s.ICCID||'未知设备')+'</span>'+
+      '<span class="badge '+(online?'':'off')+'">'+(online?'在线':'离线')+'</span></div>'+
+      '<div class="rows">'+
+        '<div class="row"><span class="k">SN</span><span class="v">'+esc(s.SN||'—')+'</span></div>'+
+        '<div class="row"><span class="k">IMEI</span><span class="v">'+esc(s.IMEI||'—')+'</span></div>'+
+        '<div class="row"><span class="k">ICCID</span><span class="v">'+esc(s.ICCID||'—')+'</span></div>'+
+      '</div>'+
+      '<div class="last"><span>最近上报 <b>'+esc(s.last||'—')+'</b></span><span>命中 '+(s.hit||1)+'</span></div>'+
+      (lastMsg?'<div style="margin-top:8px;font-size:12px;color:#64748b;background:#f8fafc;padding:7px 9px;border-radius:6px;word-break:break-all;font-family:monospace">'+esc(lastMsg.text.slice(0,90))+'</div>':'');
+    grid.appendChild(el);
+  }
+  // 每分钟刷新在线状态（超过10分钟无上报自动转离线）
+  if(!renderDevices._t){ renderDevices._t=setInterval(()=>{ if(serials.length) renderAll(); },60000); }
+}
+function renderMessages(){
+  const body=$('msgBody'); body.innerHTML='';
+  const kw=$('query').value.trim().toLowerCase();
+  const filter=$('msgFilter').value.trim().toLowerCase();
+  const matched=filter
+    ? messages.filter(m=>(m.text||'').toLowerCase().includes(filter)||(m.topic||'').toLowerCase().includes(filter))
+    : messages;
+  $('msgCount').textContent=filter
+    ? '显示 '+matched.length+' / 共 '+messages.length+' 条'
+    : '共 '+messages.length+' 条';
+  const list=[...matched].reverse().slice(0,400);
+  if(!list.length){
+    const tr=document.createElement('tr');
+    tr.innerHTML='<td colspan="5" style="text-align:center;color:var(--muted);padding:24px">没有匹配「'+esc(filter)+'」的消息</td>';
+    body.appendChild(tr);
+    return;
+  }
+  for(const m of list){
+    const hit=kw && ((m.topic||'').toLowerCase().includes(kw)||(m.text||'').toLowerCase().includes(kw));
+    const tr=document.createElement('tr');
+    if(hit||filter) tr.className='hit';
+    tr.innerHTML=
+      '<td class="mono">'+esc(m.time)+'</td>'+
+      '<td><span class="'+(m.direction==='发布'?'dir-out':'dir-in')+'">'+(m.direction||'接收')+'</span></td>'+
+      '<td class="mono topic-cell" title="'+esc(m.topic)+'">'+esc(m.topic)+'</td>'+
+      '<td class="mono payload-cell" title="'+esc(m.text)+'">'+esc(m.text.slice(0,160))+'</td>'+
+      '<td>'+m.size+'</td>';
+    body.appendChild(tr);
+  }
+}
+function renderSerials(){
+  const body=$('serialBody'); body.innerHTML='';
+  const kw=$('query').value.trim().toLowerCase();
+  for(const s of serials){
+    const hit=kw && Object.values(s).some(v=>String(v||'').toLowerCase().includes(kw));
+    const tr=document.createElement('tr'); if(hit) tr.className='hit';
+    tr.innerHTML=
+      '<td class="mono">'+esc(s.SN||'—')+'</td>'+
+      '<td class="mono">'+esc(s.IMEI||'—')+'</td>'+
+      '<td class="mono">'+esc(s.ICCID||'—')+'</td>'+
+      '<td class="mono">'+esc(s.topic||'—')+'</td>'+
+      '<td class="mono">'+esc(s.first||'—')+'</td>'+
+      '<td class="mono">'+esc(s.last||'—')+'</td>'+
+      '<td><span class="tag ok">'+(s.hit||1)+'</span></td>';
+    body.appendChild(tr);
+  }
+}
+function renderAll(){ renderStats(); renderDevices(); renderMessages(); renderSerials(); }
+
+// ============ 事件 ============
+$('connectBtn').onclick=connect;
+$('clearBtn').onclick=async()=>{
+  if(!confirm('确定清空所有消息和序列号记录吗？此操作不可恢复。')) return;
+  messages=[]; serials=[]; seenIds.clear();
+  save(LS.messages,[]); save(LS.serials,[]);
+  try{ await fetch('/api/clear',{method:'POST'}); }catch(e){ log('清空服务端缓存失败：'+e.message); }
+  renderAll(); log('已清空本地与服务端缓存'); toast('已清空','ok');
+};
+$('query').oninput=()=>{ renderMessages(); renderSerials(); renderDevices(); };
+$('msgFilter').oninput=()=>{ renderMessages(); };
+$('clearMsgFilter').onclick=()=>{ $('msgFilter').value=''; renderMessages(); $('msgFilter').focus(); };
+$('clearMsgRecords').onclick=async()=>{
+  if(!confirm('确定清空所有消息记录吗？序列号库会保留。')) return;
+  messages=[]; seenIds.clear(); $('msgFilter').value='';
+  save(LS.messages,[]);
+  try{ await fetch('/api/clear',{method:'POST'}); }catch(e){ log('清空服务端消息缓存失败：'+e.message); }
+  renderAll(); log('已清空消息记录'); toast('消息记录已清空','ok');
+};
+document.querySelectorAll('.tabs button').forEach(btn=>{
+  btn.onclick=()=>{
+    document.querySelectorAll('.tabs button').forEach(b=>b.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+    btn.classList.add('active');
+    $('panel-'+btn.dataset.tab).classList.add('active');
+  };
+});
+$('exportBtn').onclick=()=>{
+  const rows=[['类型','SN','IMEI','ICCID','主题','时间','内容/命中']];
+  serials.forEach(s=>rows.push(['序列号',s.SN,s.IMEI,s.ICCID,s.topic,s.last,s.hit]));
+  messages.forEach(m=>rows.push(['消息','','','',m.topic,m.time,m.text]));
+  const csv='\ufeff'+rows.map(r=>r.map(c=>'"'+String(c??'').replace(/"/g,'""')+'"').join(',')).join('\n');
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+  a.download='设备数据_'+new Date().toISOString().slice(0,10)+'.csv'; a.click();
+  toast('已导出 CSV','ok');
+};
+
+// ============ 启动 ============
+(function init(){
+  const cfg=load(LS.config,null);
+  if(cfg && cfg.topic) $('topic').value=cfg.topic;
+  $('topic').onchange=()=>{
+    save(LS.config,{topic:$('topic').value});
+    if(connected) applyTopic().catch(e=>{ log('订阅主题更新失败：'+e.message); toast('订阅主题更新失败','err'); });
+  };
+  // 兼容旧数据：从历史消息中补全设备的最后上报时间戳
+  let migrated=false;
+  for(const s of serials){
+    if(s.ts) continue;
+    const lastMsg=[...messages].reverse().find(m=>['SN','IMEI','ICCID'].some(f=>s[f] && m.text && m.text.includes(s[f])));
+    if(lastMsg && lastMsg.ts){ s.ts=lastMsg.ts; migrated=true; }
+  }
+  if(migrated) save(LS.serials, serials);
+  renderAll();
+  log('页面就绪，共 '+messages.length+' 条历史消息，'+serials.length+' 条序列号');
+  setTimeout(connect, 600);
+})();
+</script>
+</body>
+</html>

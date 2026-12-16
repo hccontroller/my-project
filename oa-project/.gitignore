@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# PyInstaller 构建产物
+build*/
+dist*/
+*.spec.bak
+
+# Node.js
+node_modules/
+npm-debug.log*
+yarn-error.log*
+
+# 本地运行数据
+*.db
+*.log
+raw_messages.log
+
+# 编辑器 / 系统
+.DS_Store
+Thumbs.db
+*.tmp
