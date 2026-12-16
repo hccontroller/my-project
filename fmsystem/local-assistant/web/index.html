@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>本地助手 · 进销存记账</title>
+  <link rel="stylesheet" href="/static/style.css?v=20261208h">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-mark">助</span><span>本地助手</span></div>
+      <nav id="nav">
+        <button class="nav-item active" data-page="home"><span class="nav-icon">▦</span><span>工作台</span></button>
+        <button class="nav-item" data-page="scan"><span class="nav-icon">⌕</span><span>扫描与对账</span></button>
+        <button class="nav-item" data-page="archive"><span class="nav-icon">▤</span><span>本地归档</span></button>
+        <button class="nav-item" data-page="settings"><span class="nav-icon">⚙</span><span>设置</span></button>
+      </nav>
+      <div class="sidebar-foot"><span class="dot"></span> 本机运行 · 数据安全</div>
+    </aside>
+    <main class="main">
+      <header class="topbar">
+        <div><h2 id="pageTitle">工作台</h2><p id="pageSub">发票处理 · 归档 · 打印</p></div>
+        <span class="badge">v1.0</span>
+      </header>
+      <div id="content"></div>
+    </main>
+  </div>
+  <div id="toast" class="toast"></div>
+  <script src="/static/app.js?v=20261208h"></script>
+</body>
+</html>

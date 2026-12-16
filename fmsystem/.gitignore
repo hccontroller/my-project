@@ -1,0 +1,24 @@
+# WorkBuddy 工作数据（不应提交到仓库）
+.workbuddy/
+
+# 本地助手运行配置与真实业务缓存（含账号/票据数据，禁止提交）
+local-assistant/.assistant/
+
+# 构建产物与打包中间文件
+local-assistant/dist/
+local-assistant/dist_*/
+local-assistant/build/
+
+# 第三方二进制（请按 tools/README.md 自行下载）
+local-assistant/tools/*.exe
+local-assistant/tools/*.zip
+
+# Python 缓存
+__pycache__/
+*.py[cod]
+
+# 系统/编辑器临时文件
+Thumbs.db
+.DS_Store
+*.tmp
+*.log
