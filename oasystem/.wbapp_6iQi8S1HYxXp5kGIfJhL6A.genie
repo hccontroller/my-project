@@ -1,0 +1,5 @@
+appId: wbapp_6iQi8S1HYxXp5kGIfJhL6A
+name: OA管理系统
+localDir: e:\github\my-project\oasystem
+appType: web
+entryHtml: index.html

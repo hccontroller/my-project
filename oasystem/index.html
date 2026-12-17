@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-page-node-id="O7HkxJFtzJuTcz5FY4wu4y">
+<head data-page-node-id="UsCdLbs4Gksmtu1QrnCHbH">
+  <meta charset="UTF-8" data-page-node-id="Vf0vQDSnIeg2XFnnJfZvLH">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" data-page-node-id="CHLWTaKRhAfjwrLfcoB28s">
+  <title>OA 管理系统</title>
+  <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
+  <link rel="stylesheet" href="css/styles.css" data-page-node-id="bRfM8KU4yQWFUdmkB98T4e">
+</head>
+<body data-page-node-id="HBTT2FBEym6xFaTNLjC7RF">
+  <div class="app-shell" data-page-node-id="wCuFxFzmZGCHTsrv7sj6TU">
+    <!-- 侧边栏 -->
+    <aside class="sidebar" id="sidebar" data-page-node-id="twRb5DUmMrDvfWAv5AZpKy">
+      <div class="brand" data-page-node-id="fQuZHSD4Sou6MXUJZLNVK1">
+        <div class="brand-mark" data-page-node-id="REE0aVLTxaJi2ocKHduyz3">OA</div>
+        <div class="brand-text" data-page-node-id="G6CRmdCwqZc8LVKueP0PZW">
+          <strong data-page-node-id="7jN7Wfc0MSdTlUGIQyVuTX">OA 管理系统</strong>
+          <span data-page-node-id="ohHXD6sIeV30UJi5dkk4vb">企业协同办公平台</span>
+        </div>
+      </div>
+      <nav class="nav" id="module-nav" data-page-node-id="KjLUqyHkJFW7aQDRcc2g2V">
+        <div class="nav-section-title" data-page-node-id="4a8JRNj6XveGMEX5SVyg8O">功能模块</div>
+        <!-- 模块导航由 app.js 动态生成 -->
+      </nav>
+      <div class="sidebar-footer" data-page-node-id="QHKYvtF5TJjwEnAnsR4VHB">
+        <span class="dot" data-page-node-id="68vGpMPMyxvlulQTUXZMWs"></span> 云服务已连接
+      </div>
+    </aside>
+
+    <!-- 主区域 -->
+    <div class="main" data-page-node-id="C8iiFS5YVDKbs94O3ZGoRD">
+      <header class="topbar" data-page-node-id="83ISKnAw6aPJVM2NEGA7HD">
+        <button class="icon-btn menu-toggle" id="menu-toggle" aria-label="菜单" data-page-node-id="pi6PmaHDOA0jsEosIsVUYs">
+          <svg viewBox="0 0 24 24" data-page-node-id="mDCfcfymoH78uJ2g8Qa2tD"><path d="M3 6h18M3 12h18M3 18h18" data-page-node-id="klnwQdwfgDJrZpChCQkZBI"/></svg>
+        </button>
+        <div class="topbar-title" id="topbar-title" data-page-node-id="AjXYkQYm9zqoICVgOtSPGk">工作台</div>
+        <div class="topbar-right" data-page-node-id="rxfswwqMNudjP7pC0YWXv0">
+          <span class="badge" data-page-node-id="8DGSMB7Kcf33fFvSrVBya6">内部系统</span>
+          <div class="avatar" data-page-node-id="qZ1WsfIS3Cb5j9DPDyUMdr">管</div>
+        </div>
+      </header>
+      <main class="content" id="content" data-page-node-id="jrpPwXdqFGxoCDRfylrI3d">
+        <!-- 模块内容由各模块渲染 -->
+      </main>
+    </div>
+  </div>
+
+  <!-- 全局遮罩与提示 -->
+  <div class="overlay" id="overlay" data-page-node-id="p4DG7R63fKIatk8Nlm8Iiw"></div>
+  <div class="toast-wrap" id="toast-wrap" data-page-node-id="8pVzevD6vVnS5C1vE5uEXH"></div>
+
+  <!-- 云服务 SDK（CDN 全局形式，无需构建步骤） -->
+  <script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
+  <!-- Excel 解析库（用于本地文件导入） -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- 配置与核心 -->
+  <script src="js/config.js"></script>
+  <script src="js/core.js"></script>
+  <!-- 功能模块：在此按需新增，并在模块注册表中登记 -->
+  <script src="js/modules/sales.js"></script>
+  <script src="js/modules/report.js"></script>
+  <!-- 应用启动 -->
+  <script src="js/app.js"></script>
+</body>
+</html>
