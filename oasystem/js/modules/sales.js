@@ -16,10 +16,11 @@
     settledFilter: 'unsettled', // unsettled | settled | all
     customerFilter: '',
     priceCustomerFilter: '',
-    editingShipmentId: null,   // 正在编辑的发货记录 id（null 表示新增）
+    editingGroup: null,        // 正在编辑的整笔订单明细数组（null 表示新增）
     importType: 'shipments',   // shipments | prices
     importRows: []             // 解析并校验后的待导入数据
   };
+  let lastGroups = []; // 最近一次渲染的合并分组（供行操作按钮按索引取用）
 
   // 导入列定义：key -> { label, aliases, required }
   const IMPORT_FIELDS = {
@@ -439,7 +440,8 @@
   function loadAll() {
     Promise.all([
       cloud.database.from('customer_prices').select('*').order('customer_name', { ascending: true }).order('device_model', { ascending: true }),
-      cloud.database.from('shipments').select('*').order('ship_date', { ascending: false }).order('created_at', { ascending: false })
+      cloud.database.from('shipments').select('*').order('ship_date', { ascending: false }).order('created_at', { ascending: false }),
+      OA.customerDB ? OA.customerDB.reload().catch(function () { return null; }) : Promise.resolve(null)
     ]).then(function (results) {
       if (results[0].error) throw results[0].error;
       if (results[1].error) throw results[1].error;
@@ -473,9 +475,12 @@
     OA.$('#price-tab-count').textContent = state.prices.length;
   }
 
-  /* ---------- 客户下拉 ---------- */
+  /* ---------- 客户下拉（统一客户库优先，兼容历史发货/单价里的名字） ---------- */
   function allCustomers() {
     const set = new Set();
+    // 统一客户档案为准
+    if (OA.customerDB) OA.customerDB.snapshot().forEach(function (c) { if (c.name) set.add(c.name); });
+    // 历史数据兜底：即使客户还没建档也保留，避免下拉丢失
     state.prices.forEach(function (p) { if (p.customer_name) set.add(p.customer_name); });
     state.shipments.forEach(function (s) { if (s.customer_name) set.add(s.customer_name); });
     return Array.from(set).sort();
@@ -569,6 +574,32 @@
   }
 
   /* ---------- 发货记录表格 ---------- */
+  // 将「同一客户 + 同一发货日期」的多条记录合并为一个分组展示
+  function groupShipments(rows) {
+    const map = new Map();
+    rows.forEach(function (s) {
+      const sdate = String(s.ship_date || '').slice(0, 10);
+      const key = String(s.customer_name || '') + '\u0000' + sdate;
+      let g = map.get(key);
+      if (!g) {
+        g = { key: key, customer_name: s.customer_name, ship_date: sdate, items: [], qty: 0, total: 0, remarks: [], anySettled: false, allSettled: true };
+        map.set(key, g);
+      }
+      g.items.push(s);
+      g.qty += Number(s.quantity || 0);
+      g.total += Number(s.total_price || 0);
+      if (s.settled) g.anySettled = true; else g.allSettled = false;
+      if (s.remark && g.remarks.indexOf(s.remark) === -1) g.remarks.push(s.remark);
+    });
+    return Array.from(map.values()).map(function (g) { g.total = Math.round(g.total * 100) / 100; return g; });
+  }
+
+  function isoToCN(s) {
+    const m = String(s || '').match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (!m) return '';
+    return m[1] + '年' + String(m[2]).padStart(2, '0') + '月' + String(m[3]).padStart(2, '0') + '日';
+  }
+
   function renderShipments() {
     const keyword = (OA.$('#search-shipment') ? OA.$('#search-shipment').value : '').trim().toLowerCase();
     let rows = state.shipments.filter(function (s) {
@@ -581,35 +612,105 @@
       }
       return true;
     });
+    const groups = groupShipments(rows);
+    lastGroups = groups;
     const body = OA.$('#shipment-body');
-    body.innerHTML = rows.map(function (s) {
-      return '<tr>' +
-        '<td class="nowrap">' + OA.esc(s.ship_date) + '</td>' +
-        '<td><strong>' + OA.esc(s.customer_name) + '</strong></td>' +
-        '<td>' + OA.esc(s.device_model) + '</td>' +
-        '<td class="ta-right">' + OA.money(s.unit_price) + '</td>' +
-        '<td class="ta-right">' + OA.num(s.quantity) + '</td>' +
-        '<td class="ta-right"><strong class="amount">' + OA.money(s.total_price) + '</strong></td>' +
-        '<td>' + (s.settled ? '<span class="pill green">已结账</span>' : '<span class="pill amber">未结账</span>') + '</td>' +
-        '<td class="muted">' + OA.esc(s.remark || '-') + '</td>' +
-        '<td class="ta-center"><div class="row-actions">' +
-          '<button class="link-btn" data-act="edit-shipment" data-id="' + s.id + '">编辑</button>' +
-          (s.settled ? '' : '<button class="link-btn ok" data-act="settle" data-id="' + s.id + '">结账</button>') +
-          '<button class="link-btn danger" data-act="del-shipment" data-id="' + s.id + '">删除</button>' +
-        '</div></td>' +
-      '</tr>';
-    }).join('');
-    OA.$('#shipment-empty').style.display = rows.length ? 'none' : '';
-    OA.$$('[data-act]', body).forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        if (btn.dataset.act === 'edit-shipment') {
-          const s = state.shipments.find(function (x) { return String(x.id) === String(btn.dataset.id); });
-          if (s) openShipmentModal(s);
-        }
-        if (btn.dataset.act === 'settle') markSettled(btn.dataset.id);
-        if (btn.dataset.act === 'del-shipment') deleteShipment(btn.dataset.id);
+    let html = '';
+    groups.forEach(function (g, gi) {
+      const n = g.items.length;
+      const remarkText = g.remarks.join('；') || '-';
+      g.items.forEach(function (s, i) {
+        html += '<tr' + (i === 0 ? ' class="ship-group-start"' : '') + '>' +
+          (i === 0 ? '<td class="nowrap detail-date-cell" rowspan="' + n + '">' + OA.esc(g.ship_date) + '</td>' : '') +
+          (i === 0 ? '<td class="ship-customer-cell" rowspan="' + n + '"><strong>' + OA.esc(g.customer_name) + '</strong>' + (n > 1 ? ' <span class="group-badge">' + n + ' 项</span>' : '') + '</td>' : '') +
+          '<td>' + OA.esc(s.device_model || '-') + '</td>' +
+          '<td class="ta-right">' + OA.money(s.unit_price) + '</td>' +
+          '<td class="ta-right">' + OA.num(s.quantity) + '</td>' +
+          '<td class="ta-right"><strong class="amount">' + OA.money(s.total_price) + '</strong></td>' +
+          '<td>' + (s.settled ? '<span class="pill green">已结账</span>' : '<span class="pill amber">未结账</span>') + '</td>' +
+          '<td class="muted">' + OA.esc(s.remark || remarkText) + '</td>' +
+          (i === 0 ? '<td class="ta-center ship-action-cell" rowspan="' + n + '"><div class="row-actions">' +
+            '<button class="link-btn" data-act="to-contract" data-gidx="' + gi + '">生成合同</button>' +
+            '<button class="link-btn" data-act="edit-group" data-gidx="' + gi + '">编辑</button>' +
+            (g.allSettled ? '' : '<button class="link-btn ok" data-act="settle-group" data-gidx="' + gi + '">结账</button>') +
+            '<button class="link-btn danger" data-act="del-group" data-gidx="' + gi + '">删除</button>' +
+          '</div></td>' : '') +
+        '</tr>';
       });
     });
+    body.innerHTML = html;
+    OA.$('#shipment-empty').style.display = groups.length ? 'none' : '';
+    OA.$$('[data-act]', body).forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        const act = btn.dataset.act;
+        const g = btn.dataset.gidx != null ? lastGroups[Number(btn.dataset.gidx)] : null;
+        if (act === 'edit-group' && g) openShipmentModal(g.items);
+        if (act === 'settle-group' && g) settleGroup(g);
+        if (act === 'del-group' && g) deleteGroup(g);
+        if (act === 'to-contract' && g) generateContractFromGroup(g);
+      });
+    });
+  }
+
+  // 整笔订单结账：把组内尚未结账的记录全部标记为已结账
+  function settleGroup(g) {
+    const pending = g.items.filter(function (s) { return !s.settled; });
+    if (!pending.length) { OA.toast('该订单已结账'); return; }
+    Promise.all(pending.map(function (s) {
+      return cloud.database.from('shipments').update({ settled: true }).eq('id', Number(s.id)).select();
+    })).then(function (resList) {
+      const errRes = resList.find(function (r) { return r && r.error; });
+      if (errRes) throw errRes.error;
+      OA.toast(pending.length > 1 ? '已将该订单 ' + pending.length + ' 项明细标记为结账' : '已标记为结账');
+      loadAll();
+    }).catch(function (error) { OA.toast('操作失败：' + OA.dbError(error), 'error'); });
+  }
+
+  // 整笔订单删除：删除组内全部记录
+  function deleteGroup(g) {
+    const ids = g.items.map(function (s) { return Number(s.id); });
+    const msg = ids.length > 1
+      ? '确定删除「' + g.customer_name + ' · ' + g.ship_date + '」这整笔订单共 ' + ids.length + ' 项明细吗？该操作不可撤销。'
+      : '确定删除这条发货记录吗？该操作不可撤销。';
+    if (!confirm(msg)) return;
+    Promise.all(ids.map(function (id) {
+      return cloud.database.from('shipments').delete().eq('id', id).select();
+    })).then(function (resList) {
+      const errRes = resList.find(function (r) { return r && r.error; });
+      if (errRes) throw errRes.error;
+      OA.toast(ids.length > 1 ? '已删除整笔订单（' + ids.length + ' 项）' : '记录已删除');
+      loadAll();
+    }).catch(function (error) { OA.toast('删除失败：' + OA.dbError(error), 'error'); });
+  }
+
+  // 根据合并分组生成合同：把客户、发货日期、明细型号/单价/数量带入合同模块
+  function generateContractFromGroup(g) {
+    if (typeof OA.contractFromSales !== 'function') {
+      OA.toast('合同模块尚未加载，请刷新页面重试', 'error');
+      return;
+    }
+    const customer = g.customer_name || '';
+    const items = g.items.map(function (s) {
+      const meta = state.prices.find(function (p) {
+        return p.customer_name === customer && p.device_model === s.device_model;
+      }) || state.prices.find(function (p) { return p.device_model === s.device_model; });
+      return {
+        model: s.device_model || '',
+        name: (meta && meta.device_name) || '',
+        price: String(s.unit_price == null ? '' : s.unit_price),
+        qty: String(s.quantity == null ? '' : s.quantity),
+        unit: (meta && meta.unit) || '台'
+      };
+    });
+    OA.contractFromSales({
+      customer_name: customer,
+      ship_date: g.ship_date,
+      date_cn: isoToCN(g.ship_date),
+      remark: g.remarks.join('；'),
+      items: items
+    });
+    const nav = document.querySelector('.nav-item[data-module="contract"]');
+    if (nav) nav.click();
   }
 
   /* ---------- 客户单价表格 ---------- */
@@ -643,38 +744,43 @@
   }
 
   /* ---------- 弹窗操作 ---------- */
+  // existing 可为单条记录、整组记录数组，或不传（新增）
   function openShipmentModal(existing) {
     const modal = OA.$('#shipment-modal');
-    // 防御：只接受真正的发货记录对象（含 id 与 device_model），
-    // 避免事件对象等被误判为编辑模式
-    const isRecord = existing && typeof existing === 'object' &&
-      existing.id != null && 'device_model' in existing;
-    if (!isRecord) existing = null;
-    state.editingShipmentId = existing ? existing.id : null;
-    OA.$('#shipment-modal-title').textContent = existing ? '编辑发货记录' : '新增发货记录';
-    // 编辑单条记录时只允许一行；新增时允许多行
-    OA.$('#btn-add-line').style.display = existing ? 'none' : '';
-    OA.$('#batch-hint').textContent = existing ? '修改这条发货记录的信息' : '可一次录入多个型号，输入型号自动带出该客户单价';
+    let items = [];
+    if (Array.isArray(existing)) items = existing.filter(function (x) { return x && x.id != null && 'device_model' in x; });
+    else if (existing && typeof existing === 'object' && existing.id != null && 'device_model' in existing) items = [existing];
+    const first = items[0] || null;
+    state.editingGroup = items.length ? items.slice() : null;
+    OA.$('#shipment-modal-title').textContent = items.length
+      ? (items.length > 1 ? '编辑发货订单（' + items.length + ' 项）' : '编辑发货记录')
+      : '新增发货记录';
+    OA.$('#btn-add-line').style.display = '';
+    OA.$('#batch-hint').textContent = items.length ? '修改本笔订单的信息，可增减产品明细' : '可一次录入多个型号，输入型号自动带出该客户单价';
 
-    OA.$('#f-customer').value = existing ? (existing.customer_name || '') : '';
-    OA.$('#f-date').value = existing ? (existing.ship_date || OA.today()) : OA.today();
-    OA.$('#f-remark').value = existing ? (existing.remark || '') : '';
-    OA.$('#f-settled').checked = existing ? !!existing.settled : false;
+    OA.$('#f-customer').value = first ? (first.customer_name || '') : '';
+    OA.$('#f-date').value = first ? String(first.ship_date || OA.today()).slice(0, 10) : OA.today();
+    OA.$('#f-remark').value = first ? (first.remark || '') : '';
+    OA.$('#f-settled').checked = first ? !!first.settled : false;
     hideShipmentError();
     buildCustomerOptions();
     buildModelList();
 
     const tbody = OA.$('#shipment-lines');
     tbody.innerHTML = '';
-    addLine(false);
-    if (existing) {
-      const row = tbody.firstElementChild;
-      row.querySelector('[data-field="model"]').value = existing.device_model || '';
-      row.querySelector('[data-field="price"]').value = Number(existing.unit_price || 0).toFixed(2);
-      row.querySelector('[data-field="qty"]').value = existing.quantity || 1;
-      row.dataset.priceManual = '1'; // 编辑时保留原单价，用户改型号会重新带价
-      row.querySelector('[data-act="remove-line"]').style.display = 'none';
-      autoPriceLine(row);
+    if (items.length) {
+      items.forEach(function (item) {
+        addLine(false);
+        const row = tbody.lastElementChild;
+        row.dataset.id = item.id;
+        row.querySelector('[data-field="model"]').value = item.device_model || '';
+        row.querySelector('[data-field="price"]').value = Number(item.unit_price || 0).toFixed(2);
+        row.querySelector('[data-field="qty"]').value = item.quantity || 1;
+        row.dataset.priceManual = '1'; // 编辑时保留原单价，用户改型号会重新带价
+        autoPriceLine(row);
+      });
+    } else {
+      addLine(false);
     }
     updateBatchSummary();
     OA.openModal(modal);
@@ -734,6 +840,7 @@
       if (!(qty >= 1)) { showShipmentError('第 ' + (i + 1) + ' 行数量至少为 1。'); return; }
       const price = Number(priceRaw);
       rows.push({
+        _id: row.dataset.id ? Number(row.dataset.id) : null,
         customer_name: customer,
         device_model: model,
         unit_price: price,
@@ -748,19 +855,39 @@
     if (!rows.length) { showShipmentError('请至少填写一条发货明细。'); return; }
     hideShipmentError();
 
+    const clean = function (r) { const o = Object.assign({}, r); delete o._id; return o; };
     const btn = OA.$('#btn-save-shipment');
-    const isEdit = state.editingShipmentId != null;
+    const isEdit = Array.isArray(state.editingGroup);
     btn.disabled = true; btn.textContent = '保存中...';
 
-    // 编辑模式：只更新原记录（取第一行，忽略多余行）
-    const query = isEdit
-      ? cloud.database.from('shipments').update(rows[0]).eq('id', Number(state.editingShipmentId))
-      : cloud.database.from('shipments').insert(rows);
+    let query;
+    if (isEdit) {
+      // 整笔订单编辑：已有明细逐条更新，新增行插入，被移除的明细删除
+      const edits = rows.filter(function (r) { return r._id != null; });
+      const adds = rows.filter(function (r) { return r._id == null; });
+      const keepIds = edits.map(function (r) { return Number(r._id); });
+      const removedIds = state.editingGroup.map(function (s) { return Number(s.id); })
+        .filter(function (id) { return keepIds.indexOf(id) === -1; });
+      const ops = [];
+      edits.forEach(function (r) {
+        ops.push(cloud.database.from('shipments').update(clean(r)).eq('id', Number(r._id)).select());
+      });
+      if (adds.length) ops.push(cloud.database.from('shipments').insert(adds.map(clean)).select());
+      removedIds.forEach(function (id) {
+        ops.push(cloud.database.from('shipments').delete().eq('id', id).select());
+      });
+      query = Promise.all(ops).then(function (resList) {
+        const errRes = resList.find(function (r) { return r && r.error; });
+        return errRes ? { error: errRes.error } : { error: null, data: [] };
+      });
+    } else {
+      query = cloud.database.from('shipments').insert(rows.map(clean)).select();
+    }
 
-    query.select().then(function (res) {
+    query.then(function (res) {
       if (res.error) throw res.error;
       // 发货已入库：接着把本次单价自动记入客户单价表
-      return syncPricesFromShipments(rows).then(function (priceRes) {
+      return syncPricesFromShipments(rows.map(clean)).then(function (priceRes) {
         if (priceRes && priceRes.error) throw priceRes.error;
         return true;
       }).catch(function (priceError) {
@@ -769,10 +896,14 @@
         return false;
       });
     }).then(function () {
+      // 自动把客户加入统一客户档案（若尚未建档）
+      if (!OA.customerDB) return null;
+      return OA.customerDB.ensure(customer).catch(function () { return null; });
+    }).then(function () {
       btn.disabled = false;
       updateBatchSummary(); // 恢复按钮文案为「保存全部（N 条）」
       OA.closeModal(OA.$('#shipment-modal'));
-      OA.toast(isEdit ? '发货记录已修改，单价已自动记录' : '已保存 ' + rows.length + ' 条发货记录，单价已自动记录');
+      OA.toast(isEdit ? '订单已修改，单价与客户档案已同步' : '已保存 ' + rows.length + ' 条发货记录，客户单价与档案已自动记录');
       loadAll();
     }).catch(function (error) {
       btn.disabled = false;

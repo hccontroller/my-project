@@ -535,3 +535,199 @@ button, input, select { font-family: inherit; font-size: inherit; }
   font-size: 12px; color: #4a5468;
 }
 .batch-summary strong { color: var(--primary); font-size: 14px; margin-left: 4px; }
+
+/* ===== 合同管理模块 ===== */
+.contract-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 18px; align-items: start; }
+.contract-main { min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.contract-side { display: flex; flex-direction: column; gap: 16px; position: sticky; top: 0; }
+.ct-card { padding: 18px 20px; }
+.ct-card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+.ct-card-head h2 { margin: 0; font-size: 15px; font-weight: 700; }
+.ct-step { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 7px; background: var(--primary-soft); color: var(--primary); font-size: 12px; font-weight: 800; }
+.ct-hint { margin-left: auto; font-size: 11px; color: var(--muted); }
+.ct-hint em { color: var(--danger); font-style: normal; }
+.ct-grid { display: grid; gap: 14px; }
+.ct-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ct-grid-2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.ct-grid-1 { grid-template-columns: 1fr; }
+.ct-grid + .ct-grid { margin-top: 14px; }
+.ct-grid .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.ct-grid .field label em { color: var(--danger); font-style: normal; }
+.ct-grid .field textarea.input { resize: vertical; line-height: 1.5; }
+.ct-archive-tag { font-size: 10px; margin-left: 6px; padding: 2px 7px; border-radius: 10px; }
+.ct-archive-tag.known { background: #e7f7ef; color: var(--green); }
+.ct-archive-tag.new { background: #fff4e5; color: var(--amber); }
+.ct-tip { font-size: 10px; color: var(--muted); margin-top: 5px; line-height: 1.4; }
+.ct-table-wrap { overflow-x: auto; }
+.ct-items-table { width: 100%; border-collapse: collapse; min-width: 720px; }
+.ct-items-table th { text-align: left; font-size: 11px; color: var(--muted); font-weight: 600; padding: 0 6px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.ct-items-table th.c-num, .ct-items-table td.amount { text-align: right; }
+.ct-items-table th.c-idx { width: 42px; }
+.ct-items-table th.c-unit { width: 66px; }
+.ct-items-table th.c-op { width: 32px; }
+.ct-items-table td { padding: 6px; vertical-align: middle; }
+.ct-items-table td.idx { color: var(--muted); font-size: 12px; text-align: center; }
+.ct-items-table .row-input { width: 100%; padding: 8px 9px; border: 1px solid var(--border); border-radius: 7px; background: #fff; }
+.ct-items-table .row-input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79,110,247,.1); }
+.ct-items-table .row-input.num { font-variant-numeric: tabular-nums; }
+.ct-items-table .row-input.unit { text-align: center; }
+.ct-items-table td.amount { font-size: 13px; font-weight: 600; color: var(--primary); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ct-del { width: 26px; height: 26px; border: none; background: transparent; color: var(--muted); font-size: 20px; line-height: 1; cursor: pointer; border-radius: 6px; }
+.ct-del:hover { color: var(--danger); background: #fdecec; }
+.ct-add-line { margin-top: 10px; }
+.ct-total-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-top: 14px; padding: 12px 16px; background: var(--primary-soft); border-radius: 8px; font-size: 12px; color: #4a5468; }
+.ct-total-bar strong { color: var(--primary); font-size: 18px; margin: 0 8px; font-variant-numeric: tabular-nums; }
+.ct-total-bar em { font-style: normal; color: var(--muted); }
+.ct-collapsible .ct-card-head.ct-toggle { cursor: pointer; }
+.ct-chev { margin-left: auto; color: var(--muted); transition: transform .2s; }
+.ct-collapsible.collapsed .ct-chev { transform: rotate(-90deg); }
+.ct-collapsible.collapsed .ct-card-body { display: none; }
+.ct-card-body { padding-top: 4px; }
+.ct-sub-title { font-size: 12px; font-weight: 700; color: var(--text); margin: 14px 0 10px; padding-left: 9px; border-left: 3px solid var(--primary); }
+.ct-sub-title:first-child { margin-top: 0; }
+.ct-action-card { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.ct-action-title { font-size: 14px; font-weight: 700; }
+.ct-action-sub { font-size: 11px; color: var(--muted); margin-top: 4px; }
+.ct-action-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.ct-side-card { padding: 16px; }
+.ct-side-head { display: flex; align-items: center; justify-content: space-between; }
+.ct-side-head h2 { margin: 0; font-size: 14px; font-weight: 700; }
+.ct-badge { background: var(--primary-soft); color: var(--primary); font-size: 11px; padding: 2px 8px; border-radius: 10px; font-weight: 700; }
+.ct-side-note { font-size: 10px; color: var(--muted); margin: 8px 0 12px; line-height: 1.4; }
+.ct-list { display: flex; flex-direction: column; gap: 6px; max-height: 360px; overflow-y: auto; }
+.ct-empty { font-size: 11px; color: var(--muted); padding: 12px 4px; text-align: center; }
+.ct-list-item { display: block; width: 100%; text-align: left; padding: 9px 11px; border: 1px solid var(--border); border-radius: 8px; background: #fff; cursor: pointer; }
+.ct-list-item:hover { border-color: var(--primary); background: #fafbff; }
+.ct-li-name { font-size: 12px; font-weight: 600; display: block; }
+.ct-li-sub { font-size: 10px; color: var(--muted); display: block; margin-top: 3px; }
+.ct-li-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ct-li-amount { font-size: 12px; font-weight: 700; color: var(--primary); white-space: nowrap; }
+.ct-li-actions { display: flex; gap: 10px; margin-top: 7px; }
+.ct-link { border: none; background: transparent; color: var(--primary); font-size: 11px; cursor: pointer; padding: 0; }
+.ct-link:hover { text-decoration: underline; }
+.ct-link.danger { color: var(--danger); }
+.ct-contract-item { cursor: default; }
+.ct-contract-item:hover { border-color: var(--border); background: #fff; }
+@media (max-width: 1100px) {
+  .contract-layout { grid-template-columns: 1fr; }
+  .contract-side { position: static; }
+}
+@media (max-width: 760px) {
+  .ct-grid-3, .ct-grid-2 { grid-template-columns: 1fr; }
+  .ct-action-card { flex-direction: column; align-items: flex-start; }
+}
+
+/* ---------- 盖章合同打印（离屏渲染，用于生成 PDF，1:1 还原原 Excel 模板） ----------
+   原模板 A4=595.44pt 宽，页面按 96dpi=794px，比例 1.333。
+   正文宋体 9.9pt≈13.2px，标题黑体 20pt≈27px，公章原图 268×274px 按 1:1 打印≈7.08×7.23cm。 */
+.ct-print-root {
+  position: relative;
+  width: 794px;
+  height: 1123px;
+  box-sizing: border-box;
+  padding: 0 40px;
+  background: #ffffff;
+  color: #000000;
+  font-family: "SimSun", "宋体", serif;
+  font-size: 13.2px;
+  line-height: 1.5;
+}
+.ct-print-root .ct-p-title {
+  text-align: center;
+  font-family: "SimHei", "黑体", sans-serif;
+  font-size: 27px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  margin: 122px 0 26px;
+}
+.ct-print-root .ct-p-meta { margin-bottom: 8px; }
+.ct-print-root .ct-p-meta-line {
+  display: flex;
+  justify-content: space-between;
+  height: 26px;
+  line-height: 26px;
+}
+/* 明细表：8 列，固定列宽，细黑框，行高约 37px；备注列跨 7 行 */
+.ct-print-root .ct-print-table {
+  width: 714px;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 13.2px;
+}
+.ct-print-root .ct-print-table th,
+.ct-print-root .ct-print-table td {
+  border: 1px solid #000;
+  height: 37px;
+  padding: 2px 5px;
+  vertical-align: middle;
+  overflow: hidden;
+}
+.ct-print-root .ct-print-table th { text-align: center; font-weight: 400; height: 30px; }
+.ct-print-root .ct-p-num    { width: 57px;  text-align: center; }
+.ct-print-root .ct-p-model  { width: 137px; }
+.ct-print-root .ct-p-name   { width: 213px; }
+.ct-print-root .ct-p-price  { width: 57px;  text-align: right; }
+.ct-print-root .ct-p-qty    { width: 39px;  text-align: center; }
+.ct-print-root .ct-p-unit   { width: 53px;  text-align: center; }
+.ct-print-root .ct-p-amount { width: 84px;  text-align: right; }
+.ct-print-root .ct-p-remark { width: 74px;  text-align: center; vertical-align: middle; }
+.ct-print-root .ct-p-total-label { text-align: center; height: 30px; }
+.ct-print-root .ct-p-total-num   { text-align: right; height: 30px; }
+/* 条款：逐行紧排，首行供货周期 */
+.ct-print-root .ct-p-clauses { margin-top: 6px; }
+.ct-print-root .ct-p-clauses > div {
+  line-height: 20px;
+  text-align: justify;
+  word-break: break-all;
+}
+/* 签章区：两列并排，整框，8 行；公章压在乙方签章处，1:1 尺寸 */
+.ct-print-root .ct-p-sign {
+  width: 714px;
+  border-collapse: collapse;
+  table-layout: fixed;
+  margin-top: 14px;
+  font-size: 13.2px;
+}
+.ct-print-root .ct-p-signcol {
+  position: relative;
+  width: 357px;
+  border: 1px solid #000;
+  vertical-align: top;
+  height: 224px;
+  padding: 3px 8px;
+}
+.ct-print-root .ct-p-signhead { height: 27px; line-height: 27px; }
+.ct-print-root .ct-p-signrow { height: 27px; line-height: 27px; }
+.ct-print-root .ct-seal-slot {
+  position: absolute;
+  left: 4px;
+  top: -55px;   /* 公章下移，主体压在乙方信息框内，上缘略出框 */
+  width: 268px;
+  height: 274px;
+  pointer-events: none;
+}
+.ct-print-root .ct-seal-img {
+  width: 268px;
+  height: 274px;
+  display: block;
+  transform: rotate(171deg);   /* 旋转 180°：汉字在上、蒙文在下（171°=180°−9°，保留自然倾斜） */
+  opacity: 0.92;
+}
+
+/* ---------- 销售记录合并显示（同客户同日期合并为一条，可展开明细） ---------- */
+.pill.blue { background: #e8f1ff; color: #2563eb; }
+.group-badge {
+  display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 10px;
+  background: #eef2ff; color: var(--primary); font-size: 11px; font-weight: 600; vertical-align: middle;
+}
+
+/* ---------- 报表明细：同一笔（同客户同销售日期）合并日期列 ---------- */
+.table tbody tr.detail-group-start td { border-top: 1px solid #e7ebf4; }
+.table tbody tr:first-child.detail-group-start td { border-top: none; }
+.table td.detail-date-cell { vertical-align: top; color: var(--muted); font-variant-numeric: tabular-nums; background: #fbfcff; }
+
+/* ---------- 销售发货记录：同一笔合并日期/客户列（与报表明细一致） ---------- */
+.table tbody tr.ship-group-start td { border-top: 1px solid #e7ebf4; }
+.table tbody tr:first-child.ship-group-start td { border-top: none; }
+.table td.ship-customer-cell { vertical-align: top; background: #fbfcff; }
+.table td.ship-action-cell { vertical-align: top; background: #fbfcff; }

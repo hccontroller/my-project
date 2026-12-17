@@ -51,14 +51,22 @@
 
   <!-- 云服务 SDK（CDN 全局形式，无需构建步骤） -->
   <script src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-cloud-sdk@dev/lib/index.global.js"></script>
-  <!-- Excel 解析库（用于本地文件导入） -->
-  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <!-- Excel 解析库 + PDF 生成库：本地 vendor，避免 CDN 加载失败导致功能不可用 -->
+  <script src="vendor/xlsx.full.min.js"></script>
+  <script src="vendor/html2canvas.min.js"></script>
+  <script src="vendor/jspdf.umd.min.js"></script>
   <!-- 配置与核心 -->
   <script src="js/config.js"></script>
   <script src="js/core.js"></script>
+  <!-- 统一客户档案数据服务（销售/合同/报表/客户管理共用），须在模块前引入 -->
+  <script src="js/customer-store.js"></script>
+  <!-- 公章图片数据（base64 内联，避免 PDF 截图时 canvas 跨域污染） -->
+  <script src="js/seal-data.js"></script>
   <!-- 功能模块：在此按需新增，并在模块注册表中登记 -->
+  <script src="js/modules/customers.js"></script>
   <script src="js/modules/sales.js"></script>
   <script src="js/modules/report.js"></script>
+  <script src="js/modules/contract.js"></script>
   <!-- 应用启动 -->
   <script src="js/app.js"></script>
 </body>

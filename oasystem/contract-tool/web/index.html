@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>合同自动生成系统</title>
+<link rel="icon" type="image/x-icon" href="/static/favicon.ico">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">合</div>
+      <div class="brand-text">
+        <h1>合同自动生成系统</h1>
+        <p>基于「产品订货合同」模板 · 填好信息，一键生成 Excel 合同</p>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <span class="badge" id="statusBadge"><i></i> 模板已就绪</span>
+    </div>
+  </header>
+
+  <main>
+
+    <!-- 01 基本信息 -->
+    <section class="card">
+      <div class="card-head">
+        <span class="step">01</span>
+        <h2>基本信息</h2>
+        <span class="hint">带 <em>*</em> 为必填项</span>
+      </div>
+      <div class="grid grid-3">
+        <div class="field">
+          <label>客户名称（甲方）<em>*</em><span class="archive-tag" id="archiveTag"></span></label>
+          <input type="text" id="customerInput" data-bind="customer"
+                 placeholder="输入客户名称，自动查询档案" autocomplete="off">
+          <div class="field-tip" id="customerTip">输入已有客户可自动填充开票信息；新客户在生成合同后自动存档</div>
+        </div>
+        <div class="field">
+          <label>合同编号</label>
+          <input type="text" data-bind="contract_no" placeholder="自动生成，可修改" autocomplete="off">
+        </div>
+        <div class="field">
+          <label>签订日期</label>
+          <input type="text" data-bind="date" placeholder="2026年11月23日" autocomplete="off">
+        </div>
+      </div>
+      <div class="grid grid-2">
+        <div class="field">
+          <label>备注（发票说明等）</label>
+          <input type="text" data-bind="remark" placeholder="含增值税普通发票" autocomplete="off">
+        </div>
+        <div class="field">
+          <label>供货周期及货款</label>
+          <input type="text" data-bind="delivery" placeholder="款到一周内发货。" autocomplete="off">
+        </div>
+      </div>
+    </section>
+
+    <!-- 02 产品明细 -->
+    <section class="card">
+      <div class="card-head">
+        <span class="step">02</span>
+        <h2>产品明细</h2>
+        <span class="hint">单价 × 数量 自动计算总价，支持多行</span>
+      </div>
+      <div class="table-wrap">
+        <table class="items-table">
+          <thead>
+            <tr>
+              <th class="c-idx">序号</th>
+              <th>设备型号</th>
+              <th>设备名称 / 技术参数</th>
+              <th class="c-num">单价（元）</th>
+              <th class="c-num">数量</th>
+              <th class="c-unit">单位</th>
+              <th class="c-num">总价（元）</th>
+              <th class="c-op"></th>
+            </tr>
+          </thead>
+          <tbody id="itemsBody"></tbody>
+        </table>
+      </div>
+      <button type="button" class="btn-add" id="btnAdd">＋ 添加一行</button>
+      <div class="total-bar">
+        <div class="total-left">共 <b id="itemCount">0</b> 项产品</div>
+        <div class="total-right">
+          <span class="total-label">合计金额</span>
+          <span class="total-value" id="totalValue">¥0.00</span>
+          <span class="total-cn" id="totalCn">零元整</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 03 甲方信息 -->
+    <section class="card collapsible" id="secBuyer">
+      <div class="card-head toggle" data-target="buyerBody">
+        <span class="step">03</span>
+        <h2>甲方开票 / 联系信息</h2>
+        <span class="hint">选填 · 写入合同签章区左栏</span>
+        <span class="chev">▾</span>
+      </div>
+      <div class="card-body" id="buyerBody">
+        <div class="grid grid-3">
+          <div class="field"><label>授权经办人</label><input type="text" data-bind="buyer.agent" autocomplete="off"></div>
+          <div class="field"><label>地　址</label><input type="text" data-bind="buyer.address" autocomplete="off"></div>
+          <div class="field"><label>开 户 行</label><input type="text" data-bind="buyer.bank" autocomplete="off"></div>
+          <div class="field"><label>帐　号</label><input type="text" data-bind="buyer.account" autocomplete="off"></div>
+          <div class="field"><label>税　号</label><input type="text" data-bind="buyer.tax_no" autocomplete="off"></div>
+          <div class="field"><label>电　话</label><input type="text" data-bind="buyer.phone" autocomplete="off"></div>
+          <div class="field"><label>传　真</label><input type="text" data-bind="buyer.fax" autocomplete="off"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 04 更多设置 -->
+    <section class="card collapsible collapsed" id="secMore">
+      <div class="card-head toggle" data-target="moreBody">
+        <span class="step">04</span>
+        <h2>更多设置</h2>
+        <span class="hint">供方信息、合同条款、输出目录 · 一般无需修改</span>
+        <span class="chev">▾</span>
+      </div>
+      <div class="card-body" id="moreBody">
+        <div class="sub-title">乙方（供方）固定信息</div>
+        <div class="grid grid-3">
+          <div class="field"><label>供方名称</label><input type="text" data-bind="supplier.name" autocomplete="off"></div>
+          <div class="field"><label>授权经办人</label><input type="text" data-bind="supplier.agent" autocomplete="off"></div>
+          <div class="field"><label>地　址</label><input type="text" data-bind="supplier.address" autocomplete="off"></div>
+          <div class="field"><label>开 户 行</label><input type="text" data-bind="supplier.bank" autocomplete="off"></div>
+          <div class="field"><label>帐　号</label><input type="text" data-bind="supplier.account" autocomplete="off"></div>
+          <div class="field"><label>税　号</label><input type="text" data-bind="supplier.tax_no" autocomplete="off"></div>
+          <div class="field"><label>电　话</label><input type="text" data-bind="supplier.phone" autocomplete="off"></div>
+          <div class="field"><label>传　真</label><input type="text" data-bind="supplier.fax" autocomplete="off"></div>
+        </div>
+        <div class="sub-title">合同条款</div>
+        <div class="grid grid-2">
+          <div class="field"><label>运输方式</label><input type="text" data-bind="terms.transport" autocomplete="off"></div>
+          <div class="field"><label>保修</label><input type="text" data-bind="terms.warranty" autocomplete="off"></div>
+        </div>
+        <div class="grid grid-1">
+          <div class="field"><label>验收说明</label><textarea data-bind="terms.acceptance" rows="2"></textarea></div>
+          <div class="field"><label>法律效力条款</label><textarea data-bind="terms.legal1" rows="3"></textarea></div>
+          <div class="field"><label>份数条款</label><input type="text" data-bind="terms.legal2" autocomplete="off"></div>
+        </div>
+        <div class="sub-title">文件输出</div>
+        <div class="grid grid-1">
+          <div class="field"><label>保存目录</label><input type="text" data-bind="_output_dir" autocomplete="off"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 操作栏 -->
+    <section class="action-card">
+      <div class="action-info">
+        <div class="action-title">填写完成后，点击右侧按钮生成合同</div>
+        <div class="action-sub">输出目录 <code id="outputDir">—</code> · 生成文件保留原模板的公章图片与全部排版格式</div>
+      </div>
+      <div class="action-buttons">
+        <button type="button" class="btn ghost" id="btnExample">载入示例</button>
+        <button type="button" class="btn ghost" id="btnSaveArchive">保存客户档案</button>
+        <button type="button" class="btn ghost" id="btnClear">清空</button>
+        <button type="button" class="btn primary" id="btnGenerate"><span class="btn-icon">↓</span> 生成合同 Excel</button>
+      </div>
+    </section>
+
+    <div class="result" id="result" hidden></div>
+  </main>
+
+  <footer>合同自动生成 · 本地运行，填写内容仅保存在本机</footer>
+</div>
+<div id="toast" class="toast"></div>
+<script src="/static/app.js?v=20261201"></script>
+</body>
+</html>

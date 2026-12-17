@@ -188,7 +188,7 @@
     else if (state.customers.length) { el.value = state.customers[0]; state.customer = state.customers[0]; }
     else { el.value = ''; state.customer = ''; }
     if (state.customer) {
-      const own = state.shipments.filter(function (s) { return s.customer_name === state.customer; }).length;
+      const own = new Set(state.shipments.filter(function (s) { return s.customer_name === state.customer; }).map(dateKey)).size;
       el.options[el.selectedIndex].textContent = state.customer + '（' + own + ' 笔）';
     }
   }
@@ -221,10 +221,34 @@
     });
   }
 
+  /* ---------- 分组：同一客户 + 同一销售日期算一笔 ---------- */
+  function dateKey(s) {
+    return String(s.ship_date || s.created_at || '').slice(0, 10) || '-';
+  }
+
+  function groupKey(s) {
+    return (s.customer_name || '') + '|' + dateKey(s);
+  }
+
+  function groupRows(rows) {
+    const map = {};
+    const order = [];
+    rows.forEach(function (s) {
+      const k = groupKey(s);
+      if (!map[k]) { map[k] = []; order.push(k); }
+      map[k].push(s);
+    });
+    return order.map(function (k) {
+      const list = map[k];
+      return { key: k, date: dateKey(list[0]), rows: list };
+    });
+  }
+
   /* ---------- 报表渲染 ---------- */
   function renderReport() {
     if (!state.loaded) return;
     const rows = filtered();
+    const groups = groupRows(rows);
     const total = sum(rows.map(function (s) { return s.total_price; }));
     const settledRows = rows.filter(function (s) { return s.settled; });
     const unsettledRows = rows.filter(function (s) { return !s.settled; });
@@ -235,9 +259,10 @@
     const periodLabel = { all: '全部时间', year: '本年', last12: '近 12 个月', custom: '自定义时间' }[state.period];
     const settledLabel = { all: '全部状态', settled: '已结账', unsettled: '未结账' }[state.settled];
     OA.$('#report-subject').innerHTML = '<strong>' + (state.customer ? OA.esc(state.customer) : '全部客户') + '</strong> · ' +
-      OA.esc(periodLabel) + ' · ' + OA.esc(settledLabel) + '　<span>共 ' + rows.length + ' 笔发货</span>';
+      OA.esc(periodLabel) + ' · ' + OA.esc(settledLabel) + '　<span>共 ' + groups.length + ' 笔' +
+      (rows.length !== groups.length ? '（' + rows.length + ' 项明细）' : '') + '</span>';
 
-    OA.$('#rp-count').textContent = rows.length;
+    OA.$('#rp-count').textContent = groups.length;
     OA.$('#rp-total').textContent = OA.money(total);
     OA.$('#rp-settled').textContent = OA.money(settledAmt);
     OA.$('#rp-unsettled').textContent = OA.money(unsettledAmt);
@@ -263,10 +288,11 @@
     const map = {};
     rows.forEach(function (s) {
       const k = monthKey(s);
-      if (!map[k]) map[k] = { amount: 0, count: 0 };
+      if (!map[k]) map[k] = { amount: 0, keys: {} };
       map[k].amount += Number(s.total_price || 0);
-      map[k].count += 1;
+      map[k].keys[groupKey(s)] = true;
     });
+    Object.keys(map).forEach(function (k) { map[k].count = Object.keys(map[k].keys).length; });
     const keys = Object.keys(map).filter(function (k) { return k !== '未知'; }).sort();
     if (map['未知']) keys.push('未知');
     const max = Math.max.apply(null, keys.map(function (k) { return map[k].amount; }).concat([0]));
@@ -318,11 +344,12 @@
     const map = {};
     rows.forEach(function (s) {
       const k = s.device_model || '（未填型号）';
-      if (!map[k]) map[k] = { count: 0, qty: 0, amount: 0 };
-      map[k].count += 1;
+      if (!map[k]) map[k] = { keys: {}, qty: 0, amount: 0 };
+      map[k].keys[groupKey(s)] = true;
       map[k].qty += Number(s.quantity || 0);
       map[k].amount += Number(s.total_price || 0);
     });
+    Object.keys(map).forEach(function (k) { map[k].count = Object.keys(map[k].keys).length; });
     const items = Object.keys(map).map(function (k) { return { model: k, data: map[k] }; })
       .sort(function (a, b) { return b.data.amount - a.data.amount; });
     OA.$('#model-note').textContent = '共 ' + items.length + ' 个型号';
@@ -343,18 +370,21 @@
   }
 
   function renderDetails(rows) {
-    OA.$('#detail-note').textContent = '共 ' + rows.length + ' 条';
+    const groups = groupRows(rows);
+    OA.$('#detail-note').textContent = '共 ' + groups.length + ' 笔' + (rows.length !== groups.length ? ' · ' + rows.length + ' 项明细' : '');
     OA.$('#detail-empty').style.display = rows.length ? 'none' : '';
-    OA.$('#detail-body').innerHTML = rows.map(function (s) {
-      return '<tr>' +
-        '<td class="nowrap">' + OA.esc(s.ship_date || '-') + '</td>' +
-        '<td>' + OA.esc(s.device_model || '-') + '</td>' +
-        '<td class="ta-right">' + OA.money(s.unit_price) + '</td>' +
-        '<td class="ta-right">' + OA.num(s.quantity) + '</td>' +
-        '<td class="ta-right"><strong class="amount">' + OA.money(s.total_price) + '</strong></td>' +
-        '<td>' + (s.settled ? '<span class="pill green">已结账</span>' : '<span class="pill amber">未结账</span>') + '</td>' +
-        '<td class="muted">' + OA.esc(s.remark || '-') + '</td>' +
-        '</tr>';
+    OA.$('#detail-body').innerHTML = groups.map(function (g) {
+      return g.rows.map(function (s, i) {
+        return '<tr' + (i === 0 ? ' class="detail-group-start"' : '') + '>' +
+          (i === 0 ? '<td class="nowrap detail-date-cell" rowspan="' + g.rows.length + '">' + OA.esc(g.date) + '</td>' : '') +
+          '<td>' + OA.esc(s.device_model || '-') + '</td>' +
+          '<td class="ta-right">' + OA.money(s.unit_price) + '</td>' +
+          '<td class="ta-right">' + OA.num(s.quantity) + '</td>' +
+          '<td class="ta-right"><strong class="amount">' + OA.money(s.total_price) + '</strong></td>' +
+          '<td>' + (s.settled ? '<span class="pill green">已结账</span>' : '<span class="pill amber">未结账</span>') + '</td>' +
+          '<td class="muted">' + OA.esc(s.remark || '-') + '</td>' +
+          '</tr>';
+      }).join('');
     }).join('');
   }
 
