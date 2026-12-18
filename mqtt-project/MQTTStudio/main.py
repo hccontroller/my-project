@@ -1134,10 +1134,18 @@ class MainWindow(QMainWindow):
         result = self.serial_store.upsert(found, msg.get("topic", ""), msg.get("time", ""))
         if result is None:
             return
-        action, _ = result
+        action, _, changed = result
         parts = [f"{key}={value}" for key, value in found.items() if value]
-        verb = "新增" if action == "added" else "更新"
-        self._append_log(f"序列号识别（{msg['direction']}）：{', '.join(parts)} → {verb}")
+        if action == "changed":
+            verb = "字段变更"
+            detail = "；".join(f"{key} 改为 {found[key]}" for key in changed if found.get(key))
+        else:
+            verb = "新增" if action == "added" else "更新"
+            detail = None
+        log_line = f"序列号识别（{msg['direction']}）：{', '.join(parts)} → {verb}"
+        if detail:
+            log_line += f"（{detail}）"
+        self._append_log(log_line)
         self._serials_dirty = True
         if self.tabs.currentWidget() is self.serials_tab:
             self._refresh_serial_table()
@@ -1149,6 +1157,14 @@ class MainWindow(QMainWindow):
                 "新序列号已保存",
                 "检测到新序列号并已保存到本地数据库：\n\n"
                 + "\n".join(parts)
+                + f"\n\n主题：{msg.get('topic', '')}",
+            )
+        elif action == "changed":
+            QMessageBox.information(
+                self,
+                "序列号已更新",
+                "检测到已有设备的序列号字段发生变化，已更新到本地数据库：\n\n"
+                + "\n".join(f"{key} 改为 {found[key]}" for key in changed if found.get(key))
                 + f"\n\n主题：{msg.get('topic', '')}",
             )
 

@@ -306,8 +306,12 @@ class SerialStore:
         )
         self._conn.commit()
 
-    def upsert(self, serials: dict[str, str], topic: str = "", seen: str = "") -> tuple[str, int] | None:
-        """已存在则补全空字段并更新命中信息，不存在则插入新记录。"""
+    def upsert(self, serials: dict[str, str], topic: str = "", seen: str = "") -> tuple[str, int, list[str]] | None:
+        """已存在则更新变化/空字段并刷新命中信息，不存在则插入新记录。
+
+        返回 (action, id, changed)：action 为 added / changed / updated，
+        changed 为发生值变化的字段名列表。
+        """
         values = {field: str(serials.get(field, "") or "").strip() for field in FIELDS}
         if not any(values.values()):
             return None
@@ -327,9 +331,12 @@ class SerialStore:
         stamp = seen or datetime_now()
         if row is not None:
             updates = {"last_seen": stamp, "hit_count": row["hit_count"] + 1}
+            changed: list[str] = []
             for field in FIELDS:
-                if values[field] and not str(row[field] or "").strip():
+                old = str(row[field] or "").strip()
+                if values[field] and values[field] != old:
                     updates[field] = values[field]
+                    changed.append(field)
             if topic:
                 updates["source_topic"] = topic
             assignments = ", ".join(f"{name} = ?" for name in updates)
@@ -338,7 +345,7 @@ class SerialStore:
                 [*updates.values(), row["id"]],
             )
             self._conn.commit()
-            return "updated", int(row["id"])
+            return ("changed" if changed else "updated"), int(row["id"]), changed
 
         cursor = self._conn.execute(
             "INSERT INTO serial_devices (SN, IMEI, ICCID, first_seen, last_seen, source_topic, hit_count) "
@@ -346,7 +353,8 @@ class SerialStore:
             (values["SN"], values["IMEI"], values["ICCID"], stamp, stamp, topic or ""),
         )
         self._conn.commit()
-        return "added", int(cursor.lastrowid)
+        added_fields = [field for field in FIELDS if values[field]]
+        return "added", int(cursor.lastrowid), added_fields
 
     def rows(self, keyword: str = "") -> list[dict]:
         sql = "SELECT * FROM serial_devices"

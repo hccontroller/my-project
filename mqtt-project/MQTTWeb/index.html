@@ -275,14 +275,21 @@ function captureSerials(topic, text, time, ts){
   // 按任一非空字段匹配已有记录
   let row = serials.find(s => Object.keys(found).some(f => found[f] && s[f] && s[f]===found[f]));
   if(row){
-    for(const f of ['SN','IMEI','ICCID']) if(found[f] && !row[f]) row[f]=found[f];
+    // 字段非空且与旧值不同则用新值更新（换卡、换模块等场景），记录变化详情
+    const changed=[];
+    for(const f of ['SN','IMEI','ICCID']){
+      if(found[f] && found[f]!==row[f]){
+        changed.push(f+': '+(row[f]||'空')+' → '+found[f]);
+        row[f]=found[f];
+      }
+    }
     row.hit=(row.hit||1)+1; row.last=time; row.ts=ts || Date.now(); row.topic=topic;
     save(LS.serials, serials);
-    return {action:'updated', row};
+    return {action: changed.length?'changed':'updated', row, changed};
   }
   row={SN:found.SN,IMEI:found.IMEI,ICCID:found.ICCID,topic,first:time,last:time,ts:ts || Date.now(),hit:1};
   serials.push(row); save(LS.serials, serials);
-  return {action:'added', row};
+  return {action:'added', row, changed:['SN','IMEI','ICCID'].filter(f=>row[f])};
 }
 
 function onMessage(topic, text, qos, retain, meta){
@@ -307,8 +314,10 @@ function onMessage(topic, text, qos, retain, meta){
   const cap=captureSerials(topic, text, msg.time, msg.ts);
   if(cap){
     const p=Object.entries(cap.row).filter(([k])=>['SN','IMEI','ICCID'].includes(k)&&cap.row[k]).map(([k,v])=>k+'='+v).join(', ');
-    log('序列号'+(cap.action==='added'?'新增':'更新')+'：'+p+'（主题 '+topic+'）');
+    if(cap.action==='changed') log('序列号字段变更：'+cap.changed.join('；')+'（主题 '+topic+'）');
+    else log('序列号'+(cap.action==='added'?'新增':'更新')+'：'+p+'（主题 '+topic+'）');
     if(cap.action==='added') toast('新设备已录入：'+p,'ok');
+    else if(cap.action==='changed') toast('序列号已更新：'+cap.changed.join('；'),'ok');
   }
   renderAll();
 }
