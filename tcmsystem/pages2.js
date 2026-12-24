@@ -223,7 +223,7 @@
 
   function purchaseModal() {
     if (!S.data.herbs.length) return toast('请先在药品管理中添加药品', 'err')
-    const items = [{ key: uid(), herb_id: '', typed: '', quantity: 1, unit_price: 0, amount: 0 }]
+    const items = [{ key: uid(), herb_id: '', typed: '', quantity: 500, unit_price: 0, amount: 0 }]
     const m = showModal(
       '<div class="modal-head"><h3>药品入库单</h3><button class="x" data-act="close">×</button></div>' +
       '<div class="modal-body">' +
@@ -287,7 +287,7 @@
       recalcTotals()
     }
     drawRows()
-    m.querySelector('[data-act=addrow]').onclick = () => { items.push({ key: uid(), herb_id: '', typed: '', quantity: 1, unit_price: 0, amount: 0 }); drawRows() }
+    m.querySelector('[data-act=addrow]').onclick = () => { items.push({ key: uid(), herb_id: '', typed: '', quantity: 500, unit_price: 0, amount: 0 }); drawRows() }
     m.querySelectorAll('[data-act=close]').forEach(b => b.onclick = closeModal)
     m.querySelector('[data-act=save]').onclick = async () => {
       const btn = m.querySelector('[data-act=save]')
