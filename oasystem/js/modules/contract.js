@@ -22,6 +22,7 @@
     phone: '0476-2864212',
     fax: ''
   };
+  OA.CONTRACT_SUPPLIER = Object.assign({}, DEFAULT_SUPPLIER);
   const DEFAULT_TERMS = {
     transport: '运输方式：乙方负责运输至甲方指定地点。',
     acceptance: '验收说明：以产品技术参数为验收标准，甲方收到货一周内检验，并及时反馈给乙方，如有质量问题，乙方应及时予以调换',

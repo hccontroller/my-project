@@ -17,10 +17,14 @@
     customerFilter: '',
     priceCustomerFilter: '',
     editingGroup: null,        // 正在编辑的整笔订单明细数组（null 表示新增）
+    selectedOrderKeys: {},     // 勾选用于生成分享报表的订单 key 集合（客户 + 日期）
     importType: 'shipments',   // shipments | prices
     importRows: []             // 解析并校验后的待导入数据
   };
   let lastGroups = []; // 最近一次渲染的合并分组（供行操作按钮按索引取用）
+
+  // 常用快递公司选项
+  const COURIERS = ['顺丰速运', '京东物流', '中通快递', '圆通速递', '申通快递', '韵达快递', '极兔速递', '邮政EMS', '德邦快递', '安能物流', '跨越速运', '其他'];
 
   // 导入列定义：key -> { label, aliases, required }
   const IMPORT_FIELDS = {
@@ -32,6 +36,8 @@
       { key: 'quantity',     label: '设备数量', aliases: ['设备数量', '数量', 'quantity', 'qty', '台数'] },
       { key: 'total_price',  label: '设备总价', aliases: ['设备总价', '总价', 'total_price', 'total', '金额'] },
       { key: 'settled',      label: '结账状态', aliases: ['结账状态', '结算状态', '是否已结账', 'settled', 'status', '状态'] },
+      { key: 'courier',      label: '快递公司', aliases: ['快递公司', '快递', '物流公司', 'courier'] },
+      { key: 'tracking_no',  label: '快递单号', aliases: ['快递单号', '运单号', '单号', 'tracking_no', 'tracking'] },
       { key: 'remark',       label: '备注',     aliases: ['备注', 'remark', 'note', '说明'] }
     ],
     prices: [
@@ -43,8 +49,8 @@
   };
   const TEMPLATE_SAMPLE = {
     shipments: [
-      ['发货日期', '客户名称', '设备型号', '设备单价', '设备数量', '设备总价', '结账状态', '备注'],
-      ['2026-12-16', '示例客户', 'MODEL-A', '1200', '2', '2400', '未结账', '示例数据，可删除']
+      ['发货日期', '客户名称', '设备型号', '设备单价', '设备数量', '设备总价', '结账状态', '快递公司', '快递单号', '备注'],
+      ['2026-12-16', '示例客户', 'MODEL-A', '1200', '2', '2400', '未结账', '顺丰速运', 'SF1234567890', '示例数据，可删除']
     ],
     prices: [
       ['客户名称', '设备型号', '设备单价', '备注'],
@@ -113,20 +119,25 @@
               <select class="select" id="filter-customer"><option value="">全部客户</option></select>
               <div class="search-box">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.3-4.3"/></svg>
-                <input type="text" id="search-shipment" placeholder="搜索型号 / 客户">
+                <input type="text" id="search-shipment" placeholder="搜索客户 / 型号 / 快递单号">
               </div>
+              <button class="btn btn-primary btn-sm" id="btn-gen-report" disabled title="勾选订单后生成可转发给客户的报表">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></svg>
+                生成报表
+              </button>
               <button class="btn btn-ghost btn-sm" id="btn-refresh" title="刷新数据">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 4v6h-6M1 20v-6h6"/><path d="M3.51 9a9 9 0 0114.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0020.49 15"/></svg>
               </button>
             </div>
           </div>
           <div class="table-wrap">
-            <table class="table">
+            <table class="table ship-table">
               <thead>
                 <tr>
+                  <th class="ta-center ship-check-cell"><input type="checkbox" id="ship-all" title="全选当前列表" aria-label="全选当前列表"></th>
                   <th>发货日期</th><th>客户名称</th><th>设备型号</th>
                   <th class="ta-right">单价</th><th class="ta-right">数量</th><th class="ta-right">总价</th>
-                  <th>状态</th><th>备注</th><th class="ta-center">操作</th>
+                  <th>状态</th><th>快递信息</th><th>备注</th><th class="ta-center">操作</th>
                 </tr>
               </thead>
               <tbody id="shipment-body"></tbody>
@@ -168,6 +179,35 @@
       ${shipmentModal()}
       ${priceModal()}
       ${importModal()}
+      ${shareModal()}
+    </div>`;
+  }
+
+  function shareModal() {
+    return `
+    <div class="modal" id="report-share-modal">
+      <div class="modal-dialog">
+        <div class="modal-head">
+          <h2>报表已生成</h2>
+          <button class="icon-btn" data-close aria-label="关闭"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
+        </div>
+        <div class="modal-body">
+          <p class="share-tip">复制下方链接发给客户，客户无需登录即可在手机或电脑上查看报表。</p>
+          <div class="share-link-row">
+            <input type="text" class="input" id="share-link-input" readonly>
+            <button type="button" class="btn btn-primary" id="btn-copy-share">复制链接</button>
+          </div>
+          <div class="share-meta" id="share-meta"></div>
+          <div class="share-actions">
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-open-share">打开预览</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-native-share" style="display:none">系统分享</button>
+          </div>
+          <p class="share-warn">提示：知道链接的人都可以查看，请只转发给对应客户。</p>
+        </div>
+        <div class="modal-foot">
+          <button type="button" class="btn btn-ghost" data-close>关闭</button>
+        </div>
+      </div>
     </div>`;
   }
 
@@ -189,6 +229,14 @@
             <div class="field">
               <label>发货日期</label>
               <input type="date" class="input" id="f-date">
+            </div>
+            <div class="field">
+              <label>快递公司</label>
+              <select class="select" id="f-courier"></select>
+            </div>
+            <div class="field">
+              <label>快递单号</label>
+              <input type="text" class="input" id="f-tracking" placeholder="选填，填写快递运单号">
             </div>
             <div class="field field-full">
               <label>备注（本批共用）</label>
@@ -242,6 +290,18 @@
       <td><input type="text" class="input line-input line-total" data-field="total" value="0.00" readonly></td>
       <td class="ta-center"><button type="button" class="link-btn danger" data-act="remove-line">删除</button></td>
     </tr>`;
+  }
+
+  // 填充快递公司下拉，已保存但不在预设列表里的值自动追加为选项
+  function fillCourierSelect(value) {
+    const el = OA.$('#f-courier');
+    if (!el) return;
+    const list = COURIERS.slice();
+    if (value && list.indexOf(value) === -1) list.push(value);
+    el.innerHTML = '<option value="">请选择快递公司</option>' + list.map(function (c) {
+      return '<option value="' + OA.esc(c) + '">' + OA.esc(c) + '</option>';
+    }).join('');
+    el.value = value && list.indexOf(value) !== -1 ? value : '';
   }
 
   function priceModal() {
@@ -348,6 +408,29 @@
     OA.bindModalClose(OA.$('#shipment-modal', root));
     OA.bindModalClose(OA.$('#price-modal', root));
     OA.bindModalClose(OA.$('#import-modal', root));
+    OA.bindModalClose(OA.$('#report-share-modal', root));
+
+    // 发货记录勾选：全选当前列表 / 生成分享报表
+    OA.$('#ship-all', root).addEventListener('change', function () {
+      if (this.checked) lastGroups.forEach(function (g) { state.selectedOrderKeys[g.key] = true; });
+      else state.selectedOrderKeys = {};
+      renderShipments();
+    });
+    OA.$('#btn-gen-report', root).addEventListener('click', generateShareReport);
+    OA.$('#btn-copy-share', root).addEventListener('click', function () {
+      const input = OA.$('#share-link-input', root);
+      if (input) copyText(input.value, input);
+    });
+    OA.$('#btn-open-share', root).addEventListener('click', function () {
+      const input = OA.$('#share-link-input', root);
+      if (input && input.value) window.open(input.value, '_blank');
+    });
+    OA.$('#btn-native-share', root).addEventListener('click', function () {
+      const input = OA.$('#share-link-input', root);
+      if (!input || !navigator.share) return;
+      const meta = OA.$('#share-meta', root).textContent;
+      navigator.share({ title: '发货对账单', text: meta, url: input.value }).catch(function () {});
+    });
 
     // 必须包一层：直接传 openShipmentModal 会把 Event 对象当成 existing 记录，误入编辑模式
     OA.$('#btn-add-shipment', root).addEventListener('click', function () { openShipmentModal(); });
@@ -600,6 +683,20 @@
     return m[1] + '年' + String(m[2]).padStart(2, '0') + '月' + String(m[3]).padStart(2, '0') + '日';
   }
 
+  // 整笔订单的快递信息（同笔合并展示，去重）
+  function groupExpressHtml(g) {
+    const cs = [], ts = [];
+    g.items.forEach(function (s) {
+      const c = String(s.courier || '').trim();
+      const t = String(s.tracking_no || '').trim();
+      if (c && cs.indexOf(c) === -1) cs.push(c);
+      if (t && ts.indexOf(t) === -1) ts.push(t);
+    });
+    if (!cs.length && !ts.length) return '<span class="muted">-</span>';
+    return (cs.length ? '<div class="ship-express-name">' + OA.esc(cs.join(' / ')) + '</div>' : '') +
+      (ts.length ? '<div class="ship-express-no">' + OA.esc(ts.join(' / ')) + '</div>' : '');
+  }
+
   function renderShipments() {
     const keyword = (OA.$('#search-shipment') ? OA.$('#search-shipment').value : '').trim().toLowerCase();
     let rows = state.shipments.filter(function (s) {
@@ -607,7 +704,7 @@
       if (state.settledFilter === 'settled' && !s.settled) return false;
       if (state.customerFilter && s.customer_name !== state.customerFilter) return false;
       if (keyword) {
-        const hay = (s.customer_name + ' ' + s.device_model + ' ' + (s.remark || '')).toLowerCase();
+        const hay = [s.customer_name, s.device_model, s.remark, s.courier, s.tracking_no].join(' ').toLowerCase();
         if (hay.indexOf(keyword) === -1) return false;
       }
       return true;
@@ -619,8 +716,11 @@
     groups.forEach(function (g, gi) {
       const n = g.items.length;
       const remarkText = g.remarks.join('；') || '-';
+      const checked = !!state.selectedOrderKeys[g.key];
+      const expressHtml = groupExpressHtml(g);
       g.items.forEach(function (s, i) {
-        html += '<tr' + (i === 0 ? ' class="ship-group-start"' : '') + '>' +
+        html += '<tr' + (i === 0 ? ' class="ship-group-start"' + (checked ? ' ship-checked' : '') : '') + '>' +
+          (i === 0 ? '<td class="ta-center ship-check-cell" rowspan="' + n + '"><input type="checkbox" class="ship-check" data-gidx="' + gi + '"' + (checked ? ' checked' : '') + ' aria-label="选择这笔订单"></td>' : '') +
           (i === 0 ? '<td class="nowrap detail-date-cell" rowspan="' + n + '">' + OA.esc(g.ship_date) + '</td>' : '') +
           (i === 0 ? '<td class="ship-customer-cell" rowspan="' + n + '"><strong>' + OA.esc(g.customer_name) + '</strong>' + (n > 1 ? ' <span class="group-badge">' + n + ' 项</span>' : '') + '</td>' : '') +
           '<td>' + OA.esc(s.device_model || '-') + '</td>' +
@@ -628,6 +728,7 @@
           '<td class="ta-right">' + OA.num(s.quantity) + '</td>' +
           '<td class="ta-right"><strong class="amount">' + OA.money(s.total_price) + '</strong></td>' +
           '<td>' + (s.settled ? '<span class="pill green">已结账</span>' : '<span class="pill amber">未结账</span>') + '</td>' +
+          (i === 0 ? '<td class="ship-express-cell" rowspan="' + n + '">' + expressHtml + '</td>' : '') +
           '<td class="muted">' + OA.esc(s.remark || remarkText) + '</td>' +
           (i === 0 ? '<td class="ta-center ship-action-cell" rowspan="' + n + '"><div class="row-actions">' +
             '<button class="link-btn" data-act="to-contract" data-gidx="' + gi + '">生成合同</button>' +
@@ -650,6 +751,179 @@
         if (act === 'to-contract' && g) generateContractFromGroup(g);
       });
     });
+    OA.$$('.ship-check', body).forEach(function (cb) {
+      cb.addEventListener('change', function () {
+        const g = lastGroups[Number(cb.dataset.gidx)];
+        if (!g) return;
+        if (cb.checked) state.selectedOrderKeys[g.key] = true;
+        else delete state.selectedOrderKeys[g.key];
+        const tr = cb.closest('tr');
+        if (tr) tr.classList.toggle('ship-checked', cb.checked);
+        updateReportButton();
+      });
+    });
+    updateReportButton();
+  }
+
+  function selectedGroups() {
+    return lastGroups.filter(function (g) { return !!state.selectedOrderKeys[g.key]; });
+  }
+
+  function updateReportButton() {
+    const n = selectedGroups().length;
+    const btn = OA.$('#btn-gen-report');
+    if (btn) {
+      btn.disabled = n === 0;
+      btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></svg>生成报表' + (n ? '（' + n + '）' : '');
+    }
+    const all = OA.$('#ship-all');
+    if (all) {
+      all.disabled = lastGroups.length === 0;
+      all.checked = lastGroups.length > 0 && n === lastGroups.length;
+      all.indeterminate = n > 0 && n < lastGroups.length;
+    }
+  }
+
+  function copyText(text, input) {
+    const done = function () { OA.toast('链接已复制，可直接发给客户'); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done).catch(function () { fallbackCopy(input, done); });
+    } else {
+      fallbackCopy(input, done);
+    }
+  }
+
+  function fallbackCopy(input, done) {
+    if (!input) { OA.toast('复制失败，请手动复制链接', 'error'); return; }
+    input.focus();
+    input.select();
+    input.setSelectionRange(0, input.value.length);
+    try {
+      if (document.execCommand('copy')) done();
+      else OA.toast('复制失败，请手动复制链接', 'error');
+    } catch (e) {
+      OA.toast('复制失败，请手动复制链接', 'error');
+    }
+  }
+
+  function makeShareToken() {
+    const arr = new Uint8Array(12);
+    if (global.crypto && global.crypto.getRandomValues) global.crypto.getRandomValues(arr);
+    else for (let i = 0; i < arr.length; i++) arr[i] = Math.floor(Math.random() * 256);
+    return Array.prototype.map.call(arr, function (b) { return b.toString(16).padStart(2, '0'); }).join('');
+  }
+
+  // 勾选订单 → 生成客户可查看的分享报表（数据快照存入 shared_reports）
+  function generateShareReport() {
+    const groups = selectedGroups();
+    if (!groups.length) { OA.toast('请先勾选要生成报表的订单', 'error'); return; }
+    const btn = OA.$('#btn-gen-report');
+    if (btn) btn.disabled = true;
+
+    const supplier = OA.CONTRACT_SUPPLIER || { name: '赤峰恒邦电子科技有限公司', phone: '0476-2864212', address: '内蒙古赤峰市松山区五金机电城二期' };
+    const names = [];
+    groups.forEach(function (g) {
+      if (g.customer_name && names.indexOf(g.customer_name) === -1) names.push(g.customer_name);
+    });
+    const primary = names.length === 1 ? names[0] : '';
+    let customer = null;
+    if (primary && OA.customerDB) {
+      const rec = OA.customerDB.snapshot().find(function (c) { return c.name === primary; });
+      if (rec) customer = {
+        name: rec.name || '', contact: rec.contact || '', company: rec.company || '',
+        phone: rec.phone || '', address: rec.address || ''
+      };
+    }
+
+    let qty = 0, amount = 0, settledAmount = 0, itemCount = 0;
+    const payloadGroups = groups.map(function (g) {
+      let gSettled = 0;
+      const items = g.items.map(function (s) {
+        const total = Number(s.total_price || 0);
+        if (s.settled) gSettled += total;
+        itemCount++;
+        return {
+          model: s.device_model || '',
+          unit_price: Number(s.unit_price || 0),
+          quantity: Number(s.quantity || 0),
+          total_price: total,
+          courier: s.courier || '',
+          tracking_no: s.tracking_no || '',
+          remark: s.remark || ''
+        };
+      });
+      qty += Number(g.qty || 0);
+      amount += Number(g.total || 0);
+      settledAmount += gSettled;
+      return {
+        ship_date: g.ship_date,
+        customer_name: g.customer_name || '',
+        status: g.allSettled ? '已结清' : (g.anySettled ? '部分结清' : '待结清'),
+        qty: Number(g.qty || 0),
+        total: Number(g.total || 0),
+        items: items
+      };
+    });
+    amount = Math.round(amount * 100) / 100;
+    settledAmount = Math.round(settledAmount * 100) / 100;
+
+    const payload = {
+      v: 1,
+      title: '发货对账单',
+      generated_at: OA.today(),
+      supplier: {
+        name: supplier.name || '', agent: supplier.agent || '',
+        phone: supplier.phone || '', address: supplier.address || ''
+      },
+      customers: names,
+      customer: customer,
+      groups: payloadGroups,
+      totals: {
+        orders: payloadGroups.length,
+        items: itemCount,
+        qty: qty,
+        amount: amount,
+        settledAmount: settledAmount,
+        unsettledAmount: Math.round((amount - settledAmount) * 100) / 100
+      }
+    };
+
+    const token = makeShareToken();
+    cloud.database.from('shared_reports').insert({
+      token: token,
+      title: payload.title,
+      customer_name: primary || names.join('、'),
+      payload: payload
+    }).select().then(function (res) {
+      if (res.error) throw res.error;
+      showShareModal(token, payload);
+      groups.forEach(function (g) { delete state.selectedOrderKeys[g.key]; });
+      renderShipments();
+    }).catch(function (error) {
+      if (btn) btn.disabled = false;
+      updateReportButton();
+      OA.toast('生成报表失败：' + OA.dbError(error), 'error');
+    });
+  }
+
+  // 分享链接必须保留当前访问凭据（sharecode），否则其它电脑打开会被拦截为“链接不完整”
+  function buildShareUrl(token) {
+    const u = new URL('share.html', location.href);
+    const params = new URLSearchParams(location.search);
+    params.set('t', token);
+    u.search = params.toString();
+    return u.href;
+  }
+
+  function showShareModal(token, payload) {
+    const url = buildShareUrl(token);
+    OA.$('#share-link-input').value = url;
+    OA.$('#share-meta').textContent = (payload.customers.join('、') || '全部客户') + ' · ' +
+      payload.totals.orders + ' 笔订单 · ' + payload.totals.items + ' 项产品 · 合计 ' + OA.money(payload.totals.amount) +
+      (payload.totals.unsettledAmount > 0 ? ' · 待结清 ' + OA.money(payload.totals.unsettledAmount) : '');
+    const nativeBtn = OA.$('#btn-native-share');
+    if (nativeBtn) nativeBtn.style.display = (navigator.share ? '' : 'none');
+    OA.openModal(OA.$('#report-share-modal'));
   }
 
   // 整笔订单结账：把组内尚未结账的记录全部标记为已结账
@@ -760,6 +1034,8 @@
 
     OA.$('#f-customer').value = first ? (first.customer_name || '') : '';
     OA.$('#f-date').value = first ? String(first.ship_date || OA.today()).slice(0, 10) : OA.today();
+    fillCourierSelect(first ? String(first.courier || '').trim() : '');
+    OA.$('#f-tracking').value = first ? (first.tracking_no || '') : '';
     OA.$('#f-remark').value = first ? (first.remark || '') : '';
     OA.$('#f-settled').checked = first ? !!first.settled : false;
     hideShipmentError();
@@ -820,6 +1096,8 @@
     const customer = OA.$('#f-customer').value.trim();
     if (!customer) { showShipmentError('请填写客户名称。'); return; }
     const date = OA.$('#f-date').value || OA.today();
+    const courier = (OA.$('#f-courier').value || '').trim();
+    const trackingNo = OA.$('#f-tracking').value.trim();
     const remark = OA.$('#f-remark').value.trim();
     const settled = OA.$('#f-settled').checked;
     const lineEls = OA.$$('.shipment-line');
@@ -848,6 +1126,8 @@
         total_price: Math.round(price * qty * 100) / 100,
         settled: settled,
         ship_date: date,
+        courier: courier || null,
+        tracking_no: trackingNo || null,
         remark: remark || null
       });
     }
@@ -1182,6 +1462,7 @@
         if (f.key === 'ship_date') rec.ship_date = parseDate(raw) || OA.today();
         else if (f.key === 'settled') rec.settled = parseSettled(raw);
         else if (f.key === 'remark') rec.remark = String(raw == null ? '' : raw).trim() || null;
+        else if (f.key === 'courier' || f.key === 'tracking_no') rec[f.key] = String(raw == null ? '' : raw).trim() || null;
         else if (f.key === 'customer_name' || f.key === 'device_model') rec[f.key] = String(raw == null ? '' : raw).trim();
         else {
           const n = parseNumber(raw);
@@ -1292,7 +1573,9 @@
         return {
           customer_name: d.customer_name, device_model: d.device_model || '',
           unit_price: d.unit_price, quantity: d.quantity, total_price: d.total_price,
-          settled: !!d.settled, ship_date: d.ship_date || OA.today(), remark: d.remark || null
+          settled: !!d.settled, ship_date: d.ship_date || OA.today(),
+          courier: d.courier || null, tracking_no: d.tracking_no || null,
+          remark: d.remark || null
         };
       }
       return {
